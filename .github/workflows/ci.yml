@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, codex/pr247-exact-e5-20261125]
 
 env:
   CARGO_TERM_COLOR: always
