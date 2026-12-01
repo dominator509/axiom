@@ -10,6 +10,17 @@ pub struct WgKeyFiles {
     directory_removed: bool,
 }
 
+// Exact stderr matches only. Never forward arbitrary command text, paths or key bytes.
+fn comparison_error_class(code: Option<i32>, stderr: &[u8]) -> &'static str {
+    if code == Some(0) { return "success"; }
+    match stderr {
+        b"fopen: Permission denied\n" | b"fopen: Operation not permitted\n" => "file-access-denied",
+        b"Unable to modify interface: Operation not permitted\n"
+        | b"Unable to modify interface: Permission denied\n" => "interface-configuration-denied",
+        _ => "other",
+    }
+}
+
 impl WgKeyFiles {
     /// Report cleanup failures on the normal success path.
     pub fn finish(mut self) -> io::Result<()> {
@@ -58,11 +69,11 @@ impl WgKeyFiles {
         name: &str,
         private_key: &str,
         preshared_key: &str,
-        mut apply: impl FnMut(&Path) -> io::Result<Option<i32>>,
+        mut apply: impl FnMut(&Path) -> io::Result<(Option<i32>, Vec<u8>)>,
     ) -> String {
-        fn status(result: io::Result<Option<i32>>) -> String {
+        fn status(result: io::Result<(Option<i32>, Vec<u8>)>) -> String {
             match result {
-                Ok(code) => format!("exit={code:?}"),
+                Ok((code, stderr)) => format!("exit={code:?}, class={}", comparison_error_class(code, &stderr)),
                 Err(error) => format!("spawn_errno={:?}", error.raw_os_error()),
             }
         }
@@ -415,16 +426,35 @@ Seccomp:2").join(";");
     }
 
     #[test]
+    fn comparison_error_classes_are_exact_and_do_not_forward_stderr() {
+        assert_eq!(comparison_error_class(Some(1), b"fopen: Permission denied\n"), "file-access-denied");
+        assert_eq!(comparison_error_class(Some(1), b"fopen: Operation not permitted\n"), "file-access-denied");
+        assert_eq!(comparison_error_class(Some(1), b"Unable to modify interface: Operation not permitted\n"), "interface-configuration-denied");
+        assert_eq!(comparison_error_class(Some(1), b"Unable to modify interface: Permission denied\n"), "interface-configuration-denied");
+        for stderr in [b"PRIVATE-SECRET 192.0.2.123 2001:db8::1 /private/path".as_slice(), b"fopen: Permission denied\nPRIVATE-SECRET", b"\xff\x00"] {
+            assert_eq!(comparison_error_class(Some(1), stderr), "other");
+            assert_eq!(comparison_error_class(None, stderr), "other");
+            assert_eq!(comparison_error_class(Some(0), stderr), "success");
+        }
+        let f = Fixture::new();
+        let keys = create(&f.0, "original", "synthetic", "synthetic").unwrap();
+        let result = keys.compare_failed_access(&f.0, "comparison", "synthetic", "synthetic", |_| {
+            Ok((Some(1), b"PRIVATE-SECRET 192.0.2.123 2001:db8::1 /private/path".to_vec()))
+        });
+        assert_eq!(result, "original_repeat: exit=Some(1), class=other; tmpfs: exit=Some(1), class=other; tmpfs_cleanup: ok");
+    }
+
+    #[test]
     fn comparison_keeps_original_fixture_and_cleans_only_new_fixture() {
         let f = Fixture::new();
         let keys = create(&f.0, "original", "PRIVATE-SECRET", "PSK-SECRET").unwrap();
         let mut paths = Vec::new();
         let result = keys.compare_failed_access(&f.0, "comparison", "PRIVATE-SECRET", "PSK-SECRET", |path| {
             paths.push(path.to_owned());
-            Ok(Some(if paths.len() == 1 { 1 } else { 0 }))
+            Ok((Some(if paths.len() == 1 { 1 } else { 0 }), Vec::new()))
         });
         assert_eq!(paths, vec![keys.private_key.clone(), f.0.join("comparison/private-key")]);
-        assert!(result.contains("original_repeat: exit=Some(1); tmpfs: exit=Some(0)"));
+        assert!(result.contains("original_repeat: exit=Some(1), class=other; tmpfs: exit=Some(0), class=success"));
         assert!(!result.contains("SECRET") && !result.contains(&f.0.to_string_lossy().to_string()));
         assert_eq!(fs::read_to_string(&keys.private_key).unwrap(), "PRIVATE-SECRET");
         assert!(!f.0.join("comparison").exists());
