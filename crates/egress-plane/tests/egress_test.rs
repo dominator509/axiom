@@ -2136,7 +2136,32 @@ async fn test_wireguard_tunnel_mode_full_chain() {
         .arg(&key_files.private_key)
         .status()
         .expect("wg set");
-    assert!(key_status.success(), "wg private-key failed: {key_status}; {}", key_files.diagnostics());
+    let comparison = if !key_status.success() {
+        let tmpfs_ready = Command::new("/usr/bin/stat")
+            .args(["-f", "-c", "%T", "--", "/run"])
+            .output()
+            .map(|output| output.status.success() && output.stdout == b"tmpfs\n")
+            .unwrap_or(false);
+        if tmpfs_ready {
+            key_files.compare_failed_access(
+                std::path::Path::new("/run"),
+                &format!("axiom-wg-comparison-{}", uuid::Uuid::new_v4()),
+                &priv_host,
+                &preshared_key,
+                |path| Command::new("wg")
+                    .args(["set", "wg-host-test", "listen-port", "51820", "private-key"])
+                    .arg(path)
+                    .output()
+                    .map(|output| output.status.code()),
+            )
+        } else {
+            "comparison: skipped_tmpfs_unverified".to_owned()
+        }
+    } else {
+        String::new()
+    };
+    // Always preserve the first failed result, even if either comparison succeeds.
+    assert!(key_status.success(), "wg private-key failed: {key_status}; {}; {comparison}", key_files.diagnostics());
     let peer_status = Command::new("wg")
         .args([
             "set",
