@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, codex/pr247-exact-e5-20261125]
 
 env:
   CARGO_TERM_COLOR: always
@@ -857,6 +857,7 @@ jobs:
       - name: Smoke-test deployment containers
         if: matrix.task == 'container'
         env:
+          TESTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
           ROLLBACK_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |

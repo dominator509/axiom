@@ -68,12 +68,16 @@ async fn http_connect_refusal_cannot_masquerade_as_success() {
     let upstream = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = upstream.local_addr().unwrap().port();
     tokio::spawn(async move {
-        let (mut s, _) = upstream.accept().await.unwrap();
-        let mut buf = [0u8; 1024];
-        let _ = s.read(&mut buf).await;
-        s.write_all(b"HTTP/1.1 407 200 is not the status\r\n\r\n")
-            .await
-            .unwrap();
+        loop {
+            let (mut s, _) = upstream.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut buf = [0u8; 1024];
+                let _ = s.read(&mut buf).await;
+                let _ = s
+                    .write_all(b"HTTP/1.1 407 200 is not the status\r\n\r\n")
+                    .await;
+            });
+        }
     });
     let (local, _child) = start_sidecar(&format!("proxy:http:127.0.0.1:{port}"), None).await;
     assert!(!connect_header(local).await.contains("200"));
@@ -84,11 +88,15 @@ async fn socks_auth_failure_cannot_acknowledge_target_connection() {
     let upstream = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = upstream.local_addr().unwrap().port();
     tokio::spawn(async move {
-        let (mut s, _) = upstream.accept().await.unwrap();
-        let mut greeting = [0u8; 4];
-        s.read_exact(&mut greeting).await.unwrap();
-        // Requires credentials that were not configured. No fallback to no-auth.
-        s.write_all(&[5, 2]).await.unwrap();
+        loop {
+            let (mut s, _) = upstream.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut greeting = [0u8; 4];
+                let _ = s.read_exact(&mut greeting).await;
+                // Requires credentials that were not configured. No fallback to no-auth.
+                let _ = s.write_all(&[5, 2]).await;
+            });
+        }
     });
     let (local, _child) = start_sidecar(&format!("proxy:socks5:127.0.0.1:{port}"), None).await;
     assert!(!connect_header(local).await.contains("200"));

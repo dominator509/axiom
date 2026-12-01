@@ -10,6 +10,17 @@ pub struct WgKeyFiles {
     directory_removed: bool,
 }
 
+// Exact stderr matches only. Never forward arbitrary command text, paths or key bytes.
+fn comparison_error_class(code: Option<i32>, stderr: &[u8]) -> &'static str {
+    if code == Some(0) { return "success"; }
+    match stderr {
+        b"fopen: Permission denied\n" | b"fopen: Operation not permitted\n" => "file-access-denied",
+        b"Unable to modify interface: Operation not permitted\n"
+        | b"Unable to modify interface: Permission denied\n" => "interface-configuration-denied",
+        _ => "other",
+    }
+}
+
 impl WgKeyFiles {
     /// Report cleanup failures on the normal success path.
     pub fn finish(mut self) -> io::Result<()> {
@@ -50,32 +61,190 @@ impl WgKeyFiles {
         self.cleanup_with(remove_file, remove_dir)
     }
 
-    /// Failure evidence only: never include file contents or generated keys.
+    /// Diagnostic only: neither outcome replaces the caller's original failed status.
+    /// The caller must verify that tmpfs_root is the existing private tmpfs mount.
+    pub fn compare_failed_access(
+        &self,
+        tmpfs_root: &Path,
+        name: &str,
+        private_key: &str,
+        preshared_key: &str,
+        mut apply: impl FnMut(&Path) -> io::Result<(Option<i32>, Vec<u8>)>,
+    ) -> String {
+        fn status(result: io::Result<(Option<i32>, Vec<u8>)>) -> String {
+            match result {
+                Ok((code, stderr)) => format!("exit={code:?}, class={}", comparison_error_class(code, &stderr)),
+                Err(error) => format!("spawn_errno={:?}", error.raw_os_error()),
+            }
+        }
+        let original = status(apply(&self.private_key));
+        match create(tmpfs_root, name, private_key, preshared_key) {
+            Ok(keys) => {
+                let tmpfs = status(apply(&keys.private_key));
+                let cleanup = match keys.finish() {
+                    Ok(()) => "ok".to_owned(),
+                    Err(error) => format!("errno={:?}", error.raw_os_error()),
+                };
+                format!("original_repeat: {original}; tmpfs: {tmpfs}; tmpfs_cleanup: {cleanup}")
+            }
+            Err(error) => format!("original_repeat: {original}; tmpfs_create_errno={:?}", error.raw_os_error()),
+        }
+    }
+
+    /// Failure-only evidence: no key contents, paths, addresses, or raw command output.
     pub fn diagnostics(&self) -> String {
         let mut evidence = Vec::new();
         #[cfg(target_os = "linux")]
-        if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
-            evidence.extend(status.lines().filter(|line| {
-                line.starts_with("Uid:") || line.starts_with("Gid:") || line.starts_with("Cap")
-            }).map(str::to_owned));
-        }
-        for path in [&self.directory, &self.private_key, &self.preshared_key] {
-            match std::fs::symlink_metadata(path) {
-                Ok(metadata) => {
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::fs::MetadataExt;
-                        evidence.push(format!("{}: uid={} gid={} mode={:o}",
-                            path.display(), metadata.uid(), metadata.gid(), metadata.mode() & 0o777));
-                    }
-                    #[cfg(not(unix))]
-                    evidence.push(format!("{}: readonly={}", path.display(), metadata.permissions().readonly()));
-                }
-                Err(error) => evidence.push(format!("{}: metadata error {error}", path.display())),
+        {
+            if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+                evidence.extend(safe_status("parent", &status));
             }
+            match std::fs::read_to_string("/proc/thread-self/status") {
+                Ok(status) => evidence.extend(safe_status("calling_thread", &status)),
+                Err(error) => evidence.push(format!("calling_thread: status_errno={:?}", error.raw_os_error())),
+            }
+            executable_metadata(&mut evidence);
+            // Keep filesystem identity bounded; never print mount sources/options.
+            let fs_type = std::process::Command::new("/usr/bin/stat")
+                .args(["-f", "-c", "%T", "--"])
+                .arg(&self.directory)
+                .stderr(std::process::Stdio::null())
+                .output()
+                .ok()
+                .filter(|output| output.status.success())
+                .map(|output| match String::from_utf8_lossy(&output.stdout).trim() {
+                    "overlayfs" => "overlayfs",
+                    "tmpfs" => "tmpfs",
+                    "ext2/ext3" => "ext",
+                    "xfs" => "xfs",
+                    "btrfs" => "btrfs",
+                    _ => "other",
+                })
+                .unwrap_or("unavailable");
+            evidence.push(format!("directory: filesystem={fs_type}"));
+            // Observe a fresh child's credentials and read-open without reading key bytes.
+            // Never forward stderr: shell errors can contain the supplied path.
+            let script = r#"while IFS=: read -r field value; do
+case "$field" in Uid|Gid|CapInh|CapPrm|CapEff|CapBnd|CapAmb|NoNewPrivs|Seccomp) printf '%s:%s
+' "$field" "$value";; esac
+done < /proc/self/status
+if (exec 3< "$1") 2>/dev/null; then printf 'key_open:1
+'; else printf 'key_open:0
+'; fi"#;
+            match std::process::Command::new("/bin/sh")
+                .args(["-c", script, "wg-access-diagnostic"])
+                .arg(&self.private_key)
+                .stderr(std::process::Stdio::null())
+                .output()
+            {
+                Ok(output) => {
+                    evidence.push(format!("child: exit={:?}", output.status.code()));
+                    evidence.extend(safe_status("child", &String::from_utf8_lossy(&output.stdout)));
+                }
+                Err(error) => evidence.push(format!("child: spawn_errno={:?}", error.raw_os_error())),
+            }
+        }
+        for (label, path) in [("directory", &self.directory), ("private", &self.private_key), ("preshared", &self.preshared_key)] {
+            append_metadata(&mut evidence, label, path);
+        }
+        for (index, path) in self.directory.ancestors().skip(1).enumerate() {
+            append_metadata(&mut evidence, &format!("ancestor[{index}]"), path);
+        }
+        match std::fs::File::open(&self.private_key) {
+            Ok(_) => evidence.push("parent: key_open=1".to_owned()),
+            Err(error) => evidence.push(format!("parent: key_open=0 errno={:?}", error.raw_os_error())),
         }
         evidence.join("; ")
     }
+}
+
+#[cfg(target_os = "linux")]
+fn executable_metadata(evidence: &mut Vec<String>) {
+    use std::ffi::{c_char, c_int, c_void, CString};
+    use std::io::Read;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
+    unsafe extern "C" {
+        fn access(path: *const c_char, mode: c_int) -> c_int;
+        fn fgetxattr(fd: c_int, name: *const c_char, value: *mut c_void, size: usize) -> isize;
+    }
+    // Resolve the executable without logging PATH or executing a resolver shell.
+    let wg = std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths).map(|dir| dir.join("wg")).find(|path| {
+            path.is_file() && CString::new(path.as_os_str().as_bytes()).ok()
+                .is_some_and(|path| unsafe { access(path.as_ptr(), 1) } == 0)
+        })
+    });
+    for (label, path) in [("wg_executable", wg), ("shell_executable", Some(PathBuf::from("/bin/sh")))] {
+        let Some(path) = path else { evidence.push(format!("{label}: unresolved")); continue; };
+        // Canonicalization follows the selected executable's symlink, not a fixture.
+        let file = std::fs::canonicalize(path).and_then(std::fs::File::open);
+        let mut file = match file {
+            Ok(file) => file,
+            Err(error) => { evidence.push(format!("{label}: open_errno={:?}", error.raw_os_error())); continue; }
+        };
+        match file.metadata() {
+            Ok(m) => evidence.push(format!("{label}: uid={} gid={} mode={:o}", m.uid(), m.gid(), m.mode() & 0o7777)),
+            Err(error) => evidence.push(format!("{label}: metadata_errno={:?}", error.raw_os_error())),
+        }
+        // Query only presence/length of the capability xattr, never its contents.
+        let caps = unsafe { fgetxattr(file.as_raw_fd(), c"security.capability".as_ptr(), std::ptr::null_mut(), 0) };
+        if caps >= 0 {
+            evidence.push(format!("{label}: file_capability_present={}", u8::from(caps > 0)));
+        } else {
+            let errno = io::Error::last_os_error().raw_os_error();
+            if errno == Some(61) { // Linux ENODATA: attribute absent, not an inspection failure.
+                evidence.push(format!("{label}: file_capability_present=0"));
+            } else {
+                evidence.push(format!("{label}: file_capability_errno={errno:?}"));
+            }
+        }
+        let mut bytes = Vec::new();
+        match (&mut file).take(16 * 1024 * 1024 + 1).read_to_end(&mut bytes) {
+            Ok(_) if bytes.len() <= 16 * 1024 * 1024 => {
+                let digest = ring::digest::digest(&ring::digest::SHA256, &bytes);
+                let hash: String = digest.as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
+                evidence.push(format!("{label}: sha256={hash}"));
+            }
+            Ok(_) => evidence.push(format!("{label}: hash_size_limit")),
+            Err(error) => evidence.push(format!("{label}: hash_errno={:?}", error.raw_os_error())),
+        }
+    }
+}
+
+fn append_metadata(evidence: &mut Vec<String>, label: &str, path: &Path) {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                evidence.push(format!("{label}: uid={} gid={} mode={:o} dev={} symlink={}",
+                    metadata.uid(), metadata.gid(), metadata.mode() & 0o777,
+                    metadata.dev(), metadata.file_type().is_symlink()));
+            }
+            #[cfg(not(unix))]
+            evidence.push(format!("{label}: readonly={}", metadata.permissions().readonly()));
+        }
+        Err(error) => evidence.push(format!("{label}: metadata_errno={:?}", error.raw_os_error())),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn safe_status(scope: &str, status: &str) -> Vec<String> {
+    status.lines().filter_map(|line| {
+        let (field, value) = line.split_once(':')?;
+        let hex = matches!(field, "CapInh" | "CapPrm" | "CapEff" | "CapBnd" | "CapAmb");
+        if !hex && !matches!(field, "Uid" | "Gid" | "NoNewPrivs" | "Seccomp" | "key_open") {
+            return None;
+        }
+        let values: Vec<_> = value.split_whitespace().collect();
+        if values.is_empty() || values.len() > 4 || !values.iter().all(|v| {
+            v.len() <= 16 && v.bytes().all(|b| if hex { b.is_ascii_hexdigit() } else { b.is_ascii_digit() })
+        }) {
+            return None;
+        }
+        Some(format!("{scope}: {field}={}", values.join(",")))
+    }).collect()
 }
 
 impl Drop for WgKeyFiles {
@@ -274,6 +443,99 @@ mod tests {
         #[cfg(unix)]
         assert!(evidence.contains("mode=600") && evidence.contains("mode=700"));
     }
+    #[test]
+    fn diagnostics_hide_address_like_paths_and_contents() {
+        let f = Fixture::new();
+        let keys = create(&f.0, "192.0.2.123", "PRIVATE-SECRET", "2001:db8::123").unwrap();
+        let evidence = keys.diagnostics();
+        for forbidden in ["192.0.2.123", "2001:db8::123", "PRIVATE-SECRET"] {
+            assert!(!evidence.contains(forbidden));
+        }
+        assert!(evidence.contains("parent: key_open=1"));
+        #[cfg(target_os = "linux")]
+        assert!(evidence.contains("child: key_open=1"));
+    }
+
+    #[test]
+    fn diagnostics_report_missing_key_without_path_disclosure() {
+        let f = Fixture::new();
+        let keys = create(&f.0, "192.0.2.124", "synthetic", "synthetic").unwrap();
+        fs::remove_file(&keys.private_key).unwrap();
+        let evidence = keys.diagnostics();
+        assert!(evidence.contains("parent: key_open=0"));
+        assert!(!evidence.contains("192.0.2.124"));
+        #[cfg(target_os = "linux")]
+        assert!(evidence.contains("child: key_open=0"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn diagnostics_status_allowlist_rejects_addresses_and_arbitrary_text() {
+        let evidence = safe_status("child",
+            "Uid:	0 0 0 0
+CapEff:	00000000002011e0
+key_open:1
+Name:PRIVATE-SECRET
+Uid:192.0.2.1
+CapEff:2001:db8::1
+Seccomp:2").join(";");
+        assert!(evidence.contains("child: key_open=1"));
+        assert!(evidence.contains("child: Seccomp=2"));
+        assert!(!evidence.contains("PRIVATE") && !evidence.contains("192.") && !evidence.contains("2001:"));
+    }
+
+    #[test]
+    fn comparison_error_classes_are_exact_and_do_not_forward_stderr() {
+        assert_eq!(comparison_error_class(Some(1), b"fopen: Permission denied\n"), "file-access-denied");
+        assert_eq!(comparison_error_class(Some(1), b"fopen: Operation not permitted\n"), "file-access-denied");
+        assert_eq!(comparison_error_class(Some(1), b"Unable to modify interface: Operation not permitted\n"), "interface-configuration-denied");
+        assert_eq!(comparison_error_class(Some(1), b"Unable to modify interface: Permission denied\n"), "interface-configuration-denied");
+        for stderr in [b"PRIVATE-SECRET 192.0.2.123 2001:db8::1 /private/path".as_slice(), b"fopen: Permission denied\nPRIVATE-SECRET", b"\xff\x00"] {
+            assert_eq!(comparison_error_class(Some(1), stderr), "other");
+            assert_eq!(comparison_error_class(None, stderr), "other");
+            assert_eq!(comparison_error_class(Some(0), stderr), "success");
+        }
+        let f = Fixture::new();
+        let keys = create(&f.0, "original", "synthetic", "synthetic").unwrap();
+        let result = keys.compare_failed_access(&f.0, "comparison", "synthetic", "synthetic", |_| {
+            Ok((Some(1), b"PRIVATE-SECRET 192.0.2.123 2001:db8::1 /private/path".to_vec()))
+        });
+        assert_eq!(result, "original_repeat: exit=Some(1), class=other; tmpfs: exit=Some(1), class=other; tmpfs_cleanup: ok");
+    }
+
+    #[test]
+    fn comparison_keeps_original_fixture_and_cleans_only_new_fixture() {
+        let f = Fixture::new();
+        let keys = create(&f.0, "original", "PRIVATE-SECRET", "PSK-SECRET").unwrap();
+        let mut paths = Vec::new();
+        let result = keys.compare_failed_access(&f.0, "comparison", "PRIVATE-SECRET", "PSK-SECRET", |path| {
+            paths.push(path.to_owned());
+            Ok((Some(if paths.len() == 1 { 1 } else { 0 }), Vec::new()))
+        });
+        assert_eq!(paths, vec![keys.private_key.clone(), f.0.join("comparison/private-key")]);
+        assert!(result.contains("original_repeat: exit=Some(1), class=other; tmpfs: exit=Some(0), class=success"));
+        assert!(!result.contains("SECRET") && !result.contains(&f.0.to_string_lossy().to_string()));
+        assert_eq!(fs::read_to_string(&keys.private_key).unwrap(), "PRIVATE-SECRET");
+        assert!(!f.0.join("comparison").exists());
+    }
+
+    #[test]
+    fn comparison_preserves_unowned_directory_and_hides_command_errors() {
+        let f = Fixture::new();
+        let keys = create(&f.0, "original", "synthetic", "synthetic").unwrap();
+        fs::create_dir(f.0.join("existing")).unwrap();
+        fs::write(f.0.join("existing/keep"), "keep").unwrap();
+        let mut calls = 0;
+        let result = keys.compare_failed_access(&f.0, "existing", "synthetic", "synthetic", |_| {
+            calls += 1;
+            Err(io::Error::other("PRIVATE-SECRET 192.0.2.123"))
+        });
+        assert_eq!(calls, 1);
+        assert!(result.contains("spawn_errno=None") && result.contains("tmpfs_create_errno="));
+        for forbidden in ["PRIVATE-SECRET", "192.0.2.123"] { assert!(!result.contains(forbidden)); }
+        assert_eq!(fs::read_to_string(f.0.join("existing/keep")).unwrap(), "keep");
+    }
+
     #[test]
     fn panic_unwinds_and_removes_keys() {
         let f = Fixture::new();
