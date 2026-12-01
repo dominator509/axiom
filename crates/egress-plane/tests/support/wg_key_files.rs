@@ -99,6 +99,11 @@ impl WgKeyFiles {
             if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
                 evidence.extend(safe_status("parent", &status));
             }
+            match std::fs::read_to_string("/proc/thread-self/status") {
+                Ok(status) => evidence.extend(safe_status("calling_thread", &status)),
+                Err(error) => evidence.push(format!("calling_thread: status_errno={:?}", error.raw_os_error())),
+            }
+            executable_metadata(&mut evidence);
             // Keep filesystem identity bounded; never print mount sources/options.
             let fs_type = std::process::Command::new("/usr/bin/stat")
                 .args(["-f", "-c", "%T", "--"])
@@ -150,6 +155,60 @@ if (exec 3< "$1") 2>/dev/null; then printf 'key_open:1
             Err(error) => evidence.push(format!("parent: key_open=0 errno={:?}", error.raw_os_error())),
         }
         evidence.join("; ")
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn executable_metadata(evidence: &mut Vec<String>) {
+    use std::ffi::{c_char, c_int, c_void, CString};
+    use std::io::Read;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
+    unsafe extern "C" {
+        fn access(path: *const c_char, mode: c_int) -> c_int;
+        fn fgetxattr(fd: c_int, name: *const c_char, value: *mut c_void, size: usize) -> isize;
+    }
+    // Resolve the executable without logging PATH or executing a resolver shell.
+    let wg = std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths).map(|dir| dir.join("wg")).find(|path| {
+            path.is_file() && CString::new(path.as_os_str().as_bytes()).ok()
+                .is_some_and(|path| unsafe { access(path.as_ptr(), 1) } == 0)
+        })
+    });
+    for (label, path) in [("wg_executable", wg), ("shell_executable", Some(PathBuf::from("/bin/sh")))] {
+        let Some(path) = path else { evidence.push(format!("{label}: unresolved")); continue; };
+        // Canonicalization follows the selected executable's symlink, not a fixture.
+        let file = std::fs::canonicalize(path).and_then(std::fs::File::open);
+        let mut file = match file {
+            Ok(file) => file,
+            Err(error) => { evidence.push(format!("{label}: open_errno={:?}", error.raw_os_error())); continue; }
+        };
+        match file.metadata() {
+            Ok(m) => evidence.push(format!("{label}: uid={} gid={} mode={:o}", m.uid(), m.gid(), m.mode() & 0o7777)),
+            Err(error) => evidence.push(format!("{label}: metadata_errno={:?}", error.raw_os_error())),
+        }
+        // Query only presence/length of the capability xattr, never its contents.
+        let caps = unsafe { fgetxattr(file.as_raw_fd(), c"security.capability".as_ptr(), std::ptr::null_mut(), 0) };
+        if caps >= 0 {
+            evidence.push(format!("{label}: file_capability_present={}", u8::from(caps > 0)));
+        } else {
+            let errno = io::Error::last_os_error().raw_os_error();
+            if errno == Some(61) { // Linux ENODATA: attribute absent, not an inspection failure.
+                evidence.push(format!("{label}: file_capability_present=0"));
+            } else {
+                evidence.push(format!("{label}: file_capability_errno={errno:?}"));
+            }
+        }
+        let mut bytes = Vec::new();
+        match (&mut file).take(16 * 1024 * 1024 + 1).read_to_end(&mut bytes) {
+            Ok(_) if bytes.len() <= 16 * 1024 * 1024 => {
+                let digest = ring::digest::digest(&ring::digest::SHA256, &bytes);
+                let hash: String = digest.as_ref().iter().map(|byte| format!("{byte:02x}")).collect();
+                evidence.push(format!("{label}: sha256={hash}"));
+            }
+            Ok(_) => evidence.push(format!("{label}: hash_size_limit")),
+            Err(error) => evidence.push(format!("{label}: hash_errno={:?}", error.raw_os_error())),
+        }
     }
 }
 
