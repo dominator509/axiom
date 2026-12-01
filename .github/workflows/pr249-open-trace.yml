@@ -1,0 +1,25 @@
+name: PR249 bounded open trace
+on:
+  push:
+    branches: [codex/pr249-hosted-open-trace-retry-20261201]
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: diagnostic
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: fb4815f4c1cd8967d1ba07e8d3632603d39ca496
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: source/.nvmrc
+      - name: Trace exact-source rehearsal once
+        run: python3 diagnostic/scripts/pr249-trace/run.py source
