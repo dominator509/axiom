@@ -24,7 +24,7 @@ def sanitize(raw):
             continue
         syscall = re.search(r'\b(openat2|openat|open)\(', line)
         outcome = re.search(r'\)\s+=\s+(-?\d+)(?:\s+([A-Z][A-Z0-9_]+))?', line)
-        pid = re.match(r'\s*(\d+)(?:<([^>]+)>)?', line)
+        pid = re.match(r'\s*(?:\[pid\s+)?(\d+)(?:<([^>]+)>)?', line)
         flags = re.findall(r'\bO_[A-Z0-9_]+\b', line)
         if not syscall or not outcome:
             records.append({'parse': 'incomplete-owned-open'})
@@ -76,9 +76,7 @@ RUN apt-get update && mkdir -p /trace-tool/packages /trace-tool/root && cd /trac
     entry.write_text('''#!/bin/sh
 set -eu
 umask 077
-exec 3>/trace/raw.log
-printf 'TRACE_OUTPUT_OPENED\\n' >&3
-exec /lib64/ld-linux-x86-64.so.2 --library-path /trace/root/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu /trace/root/usr/bin/strace -f -Y -s 256 -e trace=open,openat,openat2 cargo test --locked --offline --no-fail-fast -p egress-plane -p egress-provisioner -- --include-ignored --test-threads=1 --nocapture 2>&3
+exec /lib64/ld-linux-x86-64.so.2 --library-path /trace/root/usr/lib/x86_64-linux-gnu:/lib/x86_64-linux-gnu /trace/root/usr/bin/strace -f -Y -s 256 -e trace=open,openat,openat2 cargo test --locked --offline --no-fail-fast -p egress-plane -p egress-provisioner -- --include-ignored --test-threads=1 --nocapture
 ''')
     entry.chmod(0o755)
     modified = args[:-1] + ['--entrypoint', '/trace/entry.sh', image]
@@ -98,18 +96,22 @@ exec /lib64/ld-linux-x86-64.so.2 --library-path /trace/root/usr/lib/x86_64-linux
 
 if args[:2] == ['start', '--attach'] and args[-1].startswith('axiom-egress-rehearsal-'):
     p = call(args, capture_output=True)
-    copy = call(['cp', args[-1] + ':/trace/raw.log', str(state / 'raw.log')], capture_output=True)
+    # Docker attaches stderr directly. Never create a logfile inside the container.
+    raw = p.stderr
+    private_log = state / 'raw-stderr.log'
+    with private_log.open('xb') as log:
+        private_log.chmod(0o600)
+        log.write(raw)
     receipt = {'trace_exit': p.returncode, 'tool_packages': json.loads((state / 'tool-verified.json').read_text()),
                'capabilities_widened': False, 'raw_trace_published': False}
-    if copy.returncode == 0:
-        raw = (state / 'raw.log').read_bytes()
-        receipt.update(raw_sha256=hashlib.sha256(raw).hexdigest(), output_opened=raw.startswith(b'TRACE_OUTPUT_OPENED\n'), records=sanitize(raw.decode(errors='replace')))
-    else:
-        receipt.update(status='trace-unavailable', records=[])
+    receipt.update(raw_sha256=hashlib.sha256(raw).hexdigest(), raw_bytes=len(raw),
+                   transport='docker-stderr-host-private',
+                   ptrace_denial=b'ptrace' in raw.lower() and b'Operation not permitted' in raw,
+                   tracer_error=b'strace:' in raw,
+                   records=sanitize(raw.decode(errors='replace')))
     (state / 'safe-trace.json').write_text(json.dumps(receipt))
     # Stdout is retained; traced stderr stays private with raw syscall data.
     sys.stdout.buffer.write(p.stdout)
-    sys.stderr.buffer.write(p.stderr)
     sys.exit(p.returncode)
 
 sys.exit(call(args).returncode)
