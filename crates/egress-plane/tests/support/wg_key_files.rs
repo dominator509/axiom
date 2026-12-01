@@ -50,6 +50,36 @@ impl WgKeyFiles {
         self.cleanup_with(remove_file, remove_dir)
     }
 
+    /// Diagnostic only: neither outcome replaces the caller's original failed status.
+    /// The caller must verify that tmpfs_root is the existing private tmpfs mount.
+    pub fn compare_failed_access(
+        &self,
+        tmpfs_root: &Path,
+        name: &str,
+        private_key: &str,
+        preshared_key: &str,
+        mut apply: impl FnMut(&Path) -> io::Result<Option<i32>>,
+    ) -> String {
+        fn status(result: io::Result<Option<i32>>) -> String {
+            match result {
+                Ok(code) => format!("exit={code:?}"),
+                Err(error) => format!("spawn_errno={:?}", error.raw_os_error()),
+            }
+        }
+        let original = status(apply(&self.private_key));
+        match create(tmpfs_root, name, private_key, preshared_key) {
+            Ok(keys) => {
+                let tmpfs = status(apply(&keys.private_key));
+                let cleanup = match keys.finish() {
+                    Ok(()) => "ok".to_owned(),
+                    Err(error) => format!("errno={:?}", error.raw_os_error()),
+                };
+                format!("original_repeat: {original}; tmpfs: {tmpfs}; tmpfs_cleanup: {cleanup}")
+            }
+            Err(error) => format!("original_repeat: {original}; tmpfs_create_errno={:?}", error.raw_os_error()),
+        }
+    }
+
     /// Failure-only evidence: no key contents, paths, addresses, or raw command output.
     pub fn diagnostics(&self) -> String {
         let mut evidence = Vec::new();
@@ -382,6 +412,39 @@ Seccomp:2").join(";");
         assert!(evidence.contains("child: key_open=1"));
         assert!(evidence.contains("child: Seccomp=2"));
         assert!(!evidence.contains("PRIVATE") && !evidence.contains("192.") && !evidence.contains("2001:"));
+    }
+
+    #[test]
+    fn comparison_keeps_original_fixture_and_cleans_only_new_fixture() {
+        let f = Fixture::new();
+        let keys = create(&f.0, "original", "PRIVATE-SECRET", "PSK-SECRET").unwrap();
+        let mut paths = Vec::new();
+        let result = keys.compare_failed_access(&f.0, "comparison", "PRIVATE-SECRET", "PSK-SECRET", |path| {
+            paths.push(path.to_owned());
+            Ok(Some(if paths.len() == 1 { 1 } else { 0 }))
+        });
+        assert_eq!(paths, vec![keys.private_key.clone(), f.0.join("comparison/private-key")]);
+        assert!(result.contains("original_repeat: exit=Some(1); tmpfs: exit=Some(0)"));
+        assert!(!result.contains("SECRET") && !result.contains(&f.0.to_string_lossy().to_string()));
+        assert_eq!(fs::read_to_string(&keys.private_key).unwrap(), "PRIVATE-SECRET");
+        assert!(!f.0.join("comparison").exists());
+    }
+
+    #[test]
+    fn comparison_preserves_unowned_directory_and_hides_command_errors() {
+        let f = Fixture::new();
+        let keys = create(&f.0, "original", "synthetic", "synthetic").unwrap();
+        fs::create_dir(f.0.join("existing")).unwrap();
+        fs::write(f.0.join("existing/keep"), "keep").unwrap();
+        let mut calls = 0;
+        let result = keys.compare_failed_access(&f.0, "existing", "synthetic", "synthetic", |_| {
+            calls += 1;
+            Err(io::Error::other("PRIVATE-SECRET 192.0.2.123"))
+        });
+        assert_eq!(calls, 1);
+        assert!(result.contains("spawn_errno=None") && result.contains("tmpfs_create_errno="));
+        for forbidden in ["PRIVATE-SECRET", "192.0.2.123"] { assert!(!result.contains(forbidden)); }
+        assert_eq!(fs::read_to_string(f.0.join("existing/keep")).unwrap(), "keep");
     }
 
     #[test]

@@ -2127,7 +2127,7 @@ async fn test_wireguard_tunnel_mode_full_chain() {
     // The host interface must listen on the veth host IP — created at bind
     // time. Register the peer first; the listen IP is bound later in the test
     // flow: we instead listen on 0.0.0.0:51820 to decouple.
-    assert!(Command::new("wg")
+    let key_status = Command::new("wg")
         .args([
             "set",
             "wg-host-test",
@@ -2137,9 +2137,34 @@ async fn test_wireguard_tunnel_mode_full_chain() {
         ])
         .arg(&key_files.private_key)
         .status()
-        .expect("wg set")
-        .success(), "{}", key_files.diagnostics());
-    assert!(Command::new("wg")
+        .expect("wg set");
+    let comparison = if !key_status.success() {
+        let tmpfs_ready = Command::new("/usr/bin/stat")
+            .args(["-f", "-c", "%T", "--", "/run"])
+            .output()
+            .map(|output| output.status.success() && output.stdout == b"tmpfs\n")
+            .unwrap_or(false);
+        if tmpfs_ready {
+            key_files.compare_failed_access(
+                std::path::Path::new("/run"),
+                &format!("axiom-wg-comparison-{}", uuid::Uuid::new_v4()),
+                &priv_host,
+                &preshared_key,
+                |path| Command::new("wg")
+                    .args(["set", "wg-host-test", "listen-port", "51820", "private-key"])
+                    .arg(path)
+                    .output()
+                    .map(|output| output.status.code()),
+            )
+        } else {
+            "comparison: skipped_tmpfs_unverified".to_owned()
+        }
+    } else {
+        String::new()
+    };
+    // Always preserve the first failed result, even if either comparison succeeds.
+    assert!(key_status.success(), "wg private-key failed: {key_status}; {}; {comparison}", key_files.diagnostics());
+    let peer_status = Command::new("wg")
         .args([
             "set",
             "wg-host-test",
@@ -2150,8 +2175,8 @@ async fn test_wireguard_tunnel_mode_full_chain() {
         .arg(&key_files.preshared_key)
         .args(["allowed-ips", "10.0.0.2/32"])
         .status()
-        .expect("wg peer")
-        .success());
+        .expect("wg peer");
+    assert!(peer_status.success(), "wg preshared-key failed: {peer_status}; {}", key_files.diagnostics());
     let _ = Command::new("ip")
         .args(["address", "add", "10.0.0.1/24", "dev", "wg-host-test"])
         .output();
