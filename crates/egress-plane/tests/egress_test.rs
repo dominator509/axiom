@@ -2154,7 +2154,7 @@ async fn test_wireguard_tunnel_mode_full_chain() {
                     .args(["set", "wg-host-test", "listen-port", "51820", "private-key"])
                     .arg(path)
                     .output()
-                    .map(|output| output.status.code()),
+                    .map(|output| (output.status.code(), output.stderr)),
             )
         } else {
             "comparison: skipped_tmpfs_unverified".to_owned()
