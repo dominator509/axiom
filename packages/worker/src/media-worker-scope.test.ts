@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PgDialect } from 'drizzle-orm/pg-core';
-import { claimNextModelMediaJob, resolveMediaWorkerScope } from './claim.js';
+import { claimExactMediaJob, claimNextModelMediaJob, resolveMediaWorkerScope } from './claim.js';
 const orgId = '11111111-1111-4111-8111-111111111111';
 const modelId = '22222222-2222-4222-8222-222222222222';
 describe('explicit media worker scope', () => {
@@ -38,6 +38,25 @@ describe('explicit media worker scope', () => {
     expect(update.sql).toMatch(/j\.attempts\s*=\s*0/);
     expect(update.params).toEqual(expect.arrayContaining([orgId, modelId, 'worker']));
     expect(queries.every(query => !/claim_job\(/.test(query.sql))).toBe(true);
+  });
+  it('stamps started_at for a direct exact-job claim with all target IDs bound', async () => {
+    const jobId = '33333333-3333-4333-8333-333333333333';
+    const bundleId = '44444444-4444-4444-8444-444444444444';
+    const claimed = { id: jobId, org_id: orgId, kind: 'media.generate', state: 'running' };
+    const execute = vi.fn().mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [claimed] });
+    expect(await claimExactMediaJob({ execute }, 'exact-worker', { orgId, modelId, bundleId, jobId }))
+      .toEqual({ job: claimed, empty: false });
+    expect(execute).toHaveBeenCalledTimes(2);
+    const dialect = new PgDialect();
+    const scope = dialect.sqlToQuery(execute.mock.calls[0][0]);
+    expect(scope.sql).toContain("set_config('app.current_org_id'");
+    expect(scope.params).toEqual([orgId]);
+    const claim = dialect.sqlToQuery(execute.mock.calls[1][0]);
+    expect(claim.sql).toMatch(/started_at\s*=\s*now\(\)/);
+    expect(claim.sql).toMatch(/locked_at\s*=\s*now\(\)/);
+    expect(claim.sql).toContain("j.state = 'ready' AND j.attempts = 0");
+    expect(claim.sql).toContain('FOR UPDATE OF j SKIP LOCKED');
+    expect(claim.params).toEqual([jobId, orgId, bundleId, modelId, 'exact-worker']);
   });
   it('rejects invalid direct scope before database access', async () => {
     const execute = vi.fn();
