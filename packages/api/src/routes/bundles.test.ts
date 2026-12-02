@@ -243,6 +243,27 @@ describe('generation safety snapshot', () => {
     },
   );
 
+  it.each([
+    { name: 'renewed lease', startedSeconds: 720, lockedSeconds: 5, expectedSeconds: 720 },
+    { name: 'newly started after a long queue wait', startedSeconds: 5, lockedSeconds: 5, expectedSeconds: 5 },
+    { name: 'legacy job without a start timestamp', startedSeconds: null, lockedSeconds: 120, expectedSeconds: 120 },
+  ])('measures running age from its start, not the heartbeat: $name', async ({ startedSeconds, lockedSeconds, expectedSeconds }) => {
+    const now = Date.now();
+    mockState.results = [[], [{ id: BUNDLE_ID, orgId: ORG_ID, modelId: MODEL_ID, state: 'generated', assetId: null }],
+      [{ state: 'running', attempts: 0, maxAttempts: 3,
+        runAfter: new Date(now - 3_600_000), createdAt: new Date(now - 3_600_000),
+        startedAt: startedSeconds === null ? null : new Date(now - startedSeconds * 1000),
+        lockedAt: new Date(now - lockedSeconds * 1000) }],
+      [{ publishingEnabled: true }]];
+    const result = await appWithOrg(ORG_ID).request(`/${BUNDLE_ID}`);
+    expect(result.status).toBe(200);
+    const body = await result.json() as { generationJob: { state: string; ageSeconds: number } };
+    expect(body.generationJob.state).toBe('running');
+    expect(body.generationJob.ageSeconds).toBeGreaterThanOrEqual(expectedSeconds);
+    expect(body.generationJob.ageSeconds).toBeLessThan(expectedSeconds + 2);
+    expect(enqueueJob).not.toHaveBeenCalled();
+  });
+
   it('reports a missing media job explicitly for a generated bundle', async () => {
     mockState.results = [[], [{ id: BUNDLE_ID, orgId: ORG_ID, modelId: MODEL_ID, state: 'generated', assetId: null }], [], [{ publishingEnabled: true }]];
     const result = await appWithOrg(ORG_ID).request(`/${BUNDLE_ID}`);

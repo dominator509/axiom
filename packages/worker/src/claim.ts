@@ -135,7 +135,7 @@ export async function claimNextModelMediaJob(tx: Parameters<typeof claimNextJob>
         AND j.state='ready' AND j.attempts=0 AND j.max_attempts>0
         AND j.locked_by IS NULL AND j.locked_at IS NULL AND j.run_after<=now()
       ORDER BY j.created_at, j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED
-    ) UPDATE job j SET state='running', locked_by=${workerId}, locked_at=now()
+    ) UPDATE job j SET state='running', locked_by=${workerId}, locked_at=now(), started_at=now()
       FROM selected s WHERE j.id=s.id RETURNING j.*`);
   const jobs = transformed.rows as JobRow[];
   return { job: jobs[0] ?? null, empty: jobs.length === 0 };
@@ -162,7 +162,7 @@ export async function claimExactMediaJob(tx: Parameters<typeof claimNextJob>[0],
         AND j.locked_by IS NULL AND j.locked_at IS NULL AND j.run_after <= now()
         AND b.state IN ('generated', 'hold')
       FOR UPDATE OF j SKIP LOCKED
-    ) UPDATE job j SET state = 'running', locked_by = ${workerId}, locked_at = now()
+    ) UPDATE job j SET state = 'running', locked_by = ${workerId}, locked_at = now(), started_at = now()
       FROM selected s WHERE j.id = s.id RETURNING j.*`);
   const rows = result.rows as JobRow[];
   return { job: rows[0] ?? null, empty: rows.length === 0 };
