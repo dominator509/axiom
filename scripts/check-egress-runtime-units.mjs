@@ -29,6 +29,7 @@ requireLine(
   'provisioner',
 );
 requireLine(provisioner, 'ReadWritePaths=/run/axiom/egress /run/netns', 'provisioner');
+requireLine(provisioner, 'TemporaryFileSystem=/etc/wireguard:rw,nosuid,nodev,noexec,mode=0700,uid=0,gid=0,size=16M', 'provisioner');
 requireLine(provisioner, 'RestrictAddressFamilies=AF_UNIX AF_NETLINK', 'provisioner');
 requireLine(provisioner, 'Environment=AXIOM_EGRESS_RUNTIME_MODE=systemd', 'provisioner');
 requireLine(

@@ -13,11 +13,15 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 #[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tracing::{info, instrument, warn};
 use uuid::Uuid;
 
 use crate::config::NetworkConfig;
+
+#[path = "wg_key_directory.rs"]
+mod key_directory;
+pub use key_directory::{wireguard_key_root, WIREGUARD_KEY_ROOT};
 
 /// Interface name used for the tunnel inside the netns.
 pub const TUNNEL_IFACE: &str = "egr0";
@@ -37,31 +41,86 @@ pub struct TunnelSpec {
 /// of exposing the key in argv, but the file must be private and must remain
 /// present until the command has consumed it.
 struct SecretFile {
+    directory: PathBuf,
     path: PathBuf,
+    file_created: bool,
+    directory_removed: bool,
 }
 
 impl SecretFile {
     fn create(label: &str, contents: &str) -> io::Result<Self> {
-        let path = std::env::temp_dir().join(format!("axiom-wg-{label}-{}", Uuid::new_v4()));
+        Self::create_in(&wireguard_key_root()?, label, contents)
+    }
+
+    fn create_in(root: &Path, label: &str, contents: &str) -> io::Result<Self> {
+        key_directory::validate_directory(root, true)?;
+        if !matches!(label, "private" | "preshared") {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid WireGuard key label",
+            ));
+        }
+        let directory = root.join(format!("axiom-wg-{}", Uuid::new_v4()));
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.create(&directory)?;
+        let path = directory.join(label);
+        let mut guard = Self {
+            directory,
+            path,
+            file_created: false,
+            directory_removed: false,
+        };
+        key_directory::validate_directory(&guard.directory, true)?;
         let mut options = OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
         options.mode(0o600);
 
-        let mut file = options.open(&path)?;
-        if let Err(error) = file.write_all(contents.as_bytes()) {
-            drop(file);
-            let _ = fs::remove_file(&path);
-            return Err(error);
+        let mut file = options.open(&guard.path)?;
+        guard.file_created = true;
+        file.write_all(contents.as_bytes())?;
+        Ok(guard)
+    }
+
+    fn finish(mut self) -> io::Result<()> {
+        self.cleanup()
+    }
+
+    fn cleanup(&mut self) -> io::Result<()> {
+        let mut first_error = None;
+        if self.file_created {
+            match fs::remove_file(&self.path) {
+                Ok(()) => self.file_created = false,
+                Err(error) => first_error = Some(error),
+            }
         }
-        Ok(Self { path })
+        if !self.directory_removed {
+            match fs::remove_dir(&self.directory) {
+                Ok(()) => self.directory_removed = true,
+                Err(error) if first_error.is_none() => first_error = Some(error),
+                Err(_) => {}
+            }
+        }
+        first_error.map_or(Ok(()), Err)
     }
 }
 
 impl Drop for SecretFile {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.path);
+        // Error/unwind fallback only; no recursion or panic during unwinding.
+        let _ = self.cleanup();
     }
+}
+
+fn finish_secret_files(private: SecretFile, preshared: Option<SecretFile>) -> io::Result<()> {
+    let private_result = private.finish();
+    let preshared_result = preshared.map(SecretFile::finish).unwrap_or(Ok(()));
+    private_result.and(preshared_result)
 }
 
 impl TunnelSpec {
@@ -120,9 +179,7 @@ pub fn bring_up_tunnel(
     // Create the interface.
     exec(&["ip", "link", "add", TUNNEL_IFACE, "type", "wireguard"])?;
 
-    // Configure the private key. wg-quick uses a file; `wg set` accepts the
-    // key on stdin. Use the file-based form to avoid the key appearing in
-    // process argv (it would be visible in /proc).
+    // Keep keys out of argv and in wg's policy-compatible private directory.
     let key_file = SecretFile::create("private", private_key)?;
     let psk_file = preshared_key
         .map(|key| SecretFile::create("preshared", key))
@@ -152,7 +209,12 @@ pub fn bring_up_tunnel(
         args.extend(["persistent-keepalive".into(), ks]);
     }
     let arg_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
-    exec(&arg_refs)?;
+    let configured = exec(&arg_refs);
+    // Try both cleanups even on configuration failure. Never report success if
+    // cleanup failed, and preserve the primary wg error when it failed too.
+    let cleaned = finish_secret_files(key_file, psk_file);
+    configured?;
+    cleaned?;
 
     // Assign the tunnel address and bring it up.
     exec(&[
@@ -280,19 +342,111 @@ mod tests {
         .is_err());
     }
 
+    #[cfg(unix)]
     #[test]
     fn secret_files_are_private_and_removed_after_use() {
+        let root = secret_fixture();
         let path;
+        let directory;
         {
-            let secret = SecretFile::create("test", "not-for-logs").unwrap();
+            let secret = SecretFile::create_in(&root.0, "private", "not-for-logs").unwrap();
             path = secret.path.clone();
+            directory = secret.directory.clone();
             assert_eq!(fs::read_to_string(&path).unwrap(), "not-for-logs");
             #[cfg(unix)]
             assert_eq!(
                 fs::metadata(&path).unwrap().permissions().mode() & 0o777,
                 0o600
             );
+            assert_eq!(
+                fs::metadata(&directory).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
+            secret.finish().unwrap();
         }
         assert!(!path.exists());
+        assert!(!directory.exists());
+    }
+
+    #[cfg(unix)]
+    struct SecretFixture(PathBuf);
+    #[cfg(unix)]
+    impl Drop for SecretFixture {
+        fn drop(&mut self) {
+            fs::remove_dir_all(&self.0).unwrap();
+        }
+    }
+    #[cfg(unix)]
+    fn secret_fixture() -> SecretFixture {
+        use std::os::unix::fs::DirBuilderExt;
+        let root = std::env::temp_dir().join(format!("axiom-secret-test-{}", Uuid::new_v4()));
+        fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+        SecretFixture(root)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn secret_finish_preserves_unexpected_entries_and_reports_failure() {
+        let root = secret_fixture();
+        let secret = SecretFile::create_in(&root.0, "private", "synthetic").unwrap();
+        let directory = secret.directory.clone();
+        let path = secret.path.clone();
+        fs::write(directory.join("unexpected"), "keep").unwrap();
+        assert_eq!(
+            secret.finish().unwrap_err().kind(),
+            io::ErrorKind::DirectoryNotEmpty
+        );
+        assert!(!path.exists());
+        assert_eq!(
+            fs::read_to_string(directory.join("unexpected")).unwrap(),
+            "keep"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn secret_finish_reports_missing_file_and_still_removes_directory() {
+        let root = secret_fixture();
+        let secret = SecretFile::create_in(&root.0, "private", "synthetic").unwrap();
+        let directory = secret.directory.clone();
+        fs::remove_file(&secret.path).unwrap();
+        assert_eq!(secret.finish().unwrap_err().kind(), io::ErrorKind::NotFound);
+        assert!(!directory.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn secret_cleanup_attempts_both_keys_after_first_failure() {
+        let root = secret_fixture();
+        let private = SecretFile::create_in(&root.0, "private", "synthetic").unwrap();
+        let psk = SecretFile::create_in(&root.0, "preshared", "synthetic").unwrap();
+        let psk_directory = psk.directory.clone();
+        fs::write(private.directory.join("unexpected"), "keep").unwrap();
+        assert!(finish_secret_files(private, Some(psk)).is_err());
+        assert!(!psk_directory.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn secret_unwind_cleans_keys_without_double_panic() {
+        let root = secret_fixture();
+        assert!(std::panic::catch_unwind(|| {
+            let _secret = SecretFile::create_in(&root.0, "private", "synthetic").unwrap();
+            panic!("synthetic failure");
+        })
+        .is_err());
+        assert_eq!(fs::read_dir(&root.0).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn secret_rejects_unsafe_root_and_label_without_writes() {
+        let root = secret_fixture();
+        for label in ["../escape", "private/nested", "", "unexpected"] {
+            assert!(SecretFile::create_in(&root.0, label, "synthetic").is_err());
+        }
+        fs::set_permissions(&root.0, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(SecretFile::create_in(&root.0, "private", "synthetic").is_err());
+        assert_eq!(fs::read_dir(&root.0).unwrap().count(), 0);
     }
 }
