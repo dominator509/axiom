@@ -36,6 +36,7 @@ RestrictRealtime=yes
 SystemCallArchitectures=native
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
 ReadWritePaths=/run/axiom/egress /run/netns
+TemporaryFileSystem=/etc/wireguard:rw,nosuid,nodev,noexec,mode=0700,uid=0,gid=0,size=16M
 UMask=0077
 KillMode=control-group
 Restart=on-failure

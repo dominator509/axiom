@@ -133,8 +133,10 @@ router.get('/:id', async (c) => {
       attempts: job.attempts,
       maxAttempts: job.maxAttempts,
       ageSeconds: (() => {
+        // Lease heartbeats refresh lockedAt; they must not reset elapsed run time.
+        // Retain the lease/creation fallback for legacy jobs without startedAt.
         const reference = job.state === 'ready' ? job.runAfter
-          : job.state === 'running' ? job.lockedAt ?? job.startedAt ?? job.createdAt : null;
+          : job.state === 'running' ? job.startedAt ?? job.lockedAt ?? job.createdAt : null;
         return reference instanceof Date ? Math.max(0, Math.floor((Date.now() - reference.getTime()) / 1000)) : 0;
       })(),
     } : null;

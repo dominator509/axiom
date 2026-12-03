@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-const state = vi.hoisted(() => ({ calls: 0, scanFailed: true, assetReady: true, bundleState: 'generated', generationJob: null as null | { state: string; attempts: number; maxAttempts: number; ageSeconds: number } }));
+const state = vi.hoisted(() => ({ calls: 0, verdict: 'pending', scanFailed: true, assetReady: true, bundleState: 'generated', generationJob: null as null | { state: string; attempts: number; maxAttempts: number; ageSeconds: number } }));
 vi.mock('react', async original => ({ ...await original<typeof import('react')>(),
   useEffect: () => {},
   useState: (initial: unknown) => [state.calls++ === 1
-    ? { assetReady: state.assetReady, verdict: 'pending', state: state.bundleState, scanFailed: state.scanFailed, generationJob: state.generationJob }
+    ? { assetReady: state.assetReady, verdict: state.verdict, state: state.bundleState, scanFailed: state.scanFailed, generationJob: state.generationJob }
     : initial, vi.fn()],
 }));
 vi.mock('./BundleMedia', () => ({ default: () => 'Saved-media-preview' }));
@@ -46,7 +46,7 @@ vi.mock('./LocaleProvider', () => ({
   }),
 }));
 import GenerationProgress from './GenerationProgress';
-beforeEach(() => { state.calls = 0; state.scanFailed = true; state.assetReady = true; state.bundleState = 'generated'; state.generationJob = null; });
+beforeEach(() => { state.calls = 0; state.verdict = 'pending'; state.scanFailed = true; state.assetReady = true; state.bundleState = 'generated'; state.generationJob = null; });
 describe('scan failure feedback', () => {
   it('directs creators to drafts and an operator without inaccessible incident links', () => {
     const html = renderToStaticMarkup(<GenerationProgress bundleId="bundle" modelId="model" operatorControls={false} />);
@@ -94,5 +94,35 @@ describe('scan failure feedback', () => {
     expect(html).toContain('eligible for a worker for more than five minutes');
     expect(html).toContain('href="/incidents"');
     expect(html).not.toContain('Live status unavailable');
+  });
+});
+
+describe('media generation terminal and stalled feedback', () => {
+  it('warns about a long-running job without offering an automatic retry', () => {
+    state.assetReady = false; state.scanFailed = false;
+    state.generationJob = { state: 'running', attempts: 0, maxAttempts: 3, ageSeconds: 720 };
+    const html = renderToStaticMarkup(<GenerationProgress bundleId="bundle" modelId="model" />);
+    expect(html).toContain('held this generation for more than ten minutes');
+    expect(html).toContain('href="/incidents"');
+    expect(html).not.toContain('Generation-retry-control');
+    expect(html).not.toContain('Grok generation is queued');
+  });
+  it('shows a zero-attempt terminal failure rather than assuming no provider dispatch', () => {
+    state.assetReady = false; state.scanFailed = false; state.bundleState = 'hold';
+    state.generationJob = { state: 'dead', attempts: 0, maxAttempts: 3, ageSeconds: 0 };
+    const html = renderToStaticMarkup(<GenerationProgress bundleId="bundle" modelId="model" operatorControls={false} />);
+    expect(html).toContain('ended without an attached asset');
+    expect(html).toContain('Contact an operator before retrying generation');
+    expect(html).not.toContain('Grok generation is queued');
+    expect(html).not.toContain('Generation-retry-control');
+  });
+  it('shows saved and scanned media as success without a failure or pending message', () => {
+    state.scanFailed = false; state.verdict = 'pass';
+    const html = renderToStaticMarkup(<GenerationProgress bundleId="bundle" modelId="model" />);
+    expect(html).toContain('Saved-media-preview');
+    expect(html).toContain('ToS scanning passed');
+    expect(html).not.toContain('ended without an attached asset');
+    expect(html).not.toContain('ToS scanning is pending');
+    expect(html).not.toContain('Generation-retry-control');
   });
 });
