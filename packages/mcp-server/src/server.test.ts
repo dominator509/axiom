@@ -157,7 +157,10 @@ describe('McpServer.handleRequest — protocol surface', () => {
     const b = await server.handleRequest({ jsonrpc: '2.0', method: 'tools/list', id: 2 });
     expect((b as { result: { tools: unknown[] } }).result.tools).toHaveLength(3);
     const tools = (b as { result: { tools: Array<Record<string, unknown>> } }).result.tools;
-    expect(Object.keys(tools[0]).sort()).toEqual(['description', 'inputSchema', 'name']);
+    expect(Object.keys(tools[0]).sort()).toEqual(['_meta', 'description', 'inputSchema', 'name']);
+    expect(tools[0]._meta).toEqual({ requiresApproval: false, minimumTier: 'viewer' });
+    expect(tools.find((tool) => tool.name === 'generation_photoshoot')?._meta)
+      .toEqual({ requiresApproval: true, minimumTier: 'operator' });
     expect(tools[0].inputSchema).toMatchObject({
       type: 'object',
       properties: { modelId: { type: 'string', format: 'uuid' } },
