@@ -150,10 +150,11 @@ export class McpServer {
 
         case 'listTools':
         case 'tools/list': {
-          const tools = this.listTools().map(({ name, description, inputSchema }) => ({
+          const tools = this.listTools().map(({ name, description, inputSchema, requiresApproval, tier }) => ({
             name,
             description,
             inputSchema,
+            _meta: { requiresApproval, minimumTier: tier },
           }));
           return this._respond(id, { tools });
         }
