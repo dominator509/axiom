@@ -17,7 +17,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SECURITY_SCHEMES = {
-  bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+  bearerAuth: { type: 'http', scheme: 'bearer', description: 'Short-lived opaque REST credential issued by an authenticated owner session' },
   capabilityToken: {
     type: 'http',
     scheme: 'bearer',
@@ -92,7 +92,7 @@ export function buildOpenApi(routes: RouteEntry[]): Record<string, unknown> {
       title: 'FanThynks API',
       version: '0.1.0',
       description:
-        'Multi-tenant CRM for operating Fanvue talent profiles. All /api/v1 routes enforce session auth (bearer), org RLS isolation, rate limits and audit. Mutations that touch platforms require an Idempotency-Key header. Errors are RFC-7807 problem+json with correlation_id.',
+        'Multi-tenant CRM for operating Fanvue talent profiles. Protected /api/v1 routes enforce session or scoped REST bearer authentication, org RLS isolation, rate limits and audit. Mutations that touch platforms require an Idempotency-Key header. Errors are RFC-7807 problem+json with correlation_id.',
     },
     // Mounted routes already include their full prefixes, including /api/v1.
     // Resolve against the serving origin rather than inventing a deployment host.

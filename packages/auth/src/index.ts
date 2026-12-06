@@ -12,6 +12,8 @@ import type { UserRole } from '@axiom/core';
 import { db } from '@axiom/db';
 import { authUser, authSession, authAccount, authVerification } from '@axiom/db/schema';
 import { resolveAuthConfig } from './config.js';
+import { verifyRestBearer } from './rest-verifier.js';
+export { createRestToken } from './rest-token.js';
 
 export { normalizeAuthOrigin, resolveAuthConfig } from './config.js';
 
@@ -74,6 +76,10 @@ export async function getSessionFromRequest(c: Context): Promise<{
   role: UserRole | null;
 } | null> {
   try {
+    const authorization = c.req.header('Authorization');
+    if (authorization?.startsWith('Bearer ftrest_')) {
+      return await verifyRestBearer(authorization.slice(7), c.req.method);
+    }
     const session = await auth.api.getSession({
       headers: c.req.raw.headers,
     });

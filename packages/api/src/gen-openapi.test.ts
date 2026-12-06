@@ -77,5 +77,6 @@ describe('groupRoutes (L3.0 build-time OpenAPI)', () => {
       unknown
     >;
     expect(Object.keys(schemes).sort()).toEqual(['bearerAuth', 'capabilityToken']);
+    expect(schemes.bearerAuth).toEqual({ type: 'http', scheme: 'bearer', description: 'Short-lived opaque REST credential issued by an authenticated owner session' });
   });
 });
