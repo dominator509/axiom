@@ -119,7 +119,8 @@ export function DashboardView({
           <Text style={styles.title}>{t('mobile.greeting', { name: user.email.split('@')[0] })}</Text>
           <Text style={styles.muted}>{t('mobile.privateWorkspace')}</Text>
         </View>
-        <Pressable style={styles.signOutButton} onPress={onSignOut}>
+        <Pressable style={styles.signOutButton} onPress={onSignOut}
+          accessibilityRole="button" accessibilityLabel={t('mobile.signOut')}>
           <Text style={styles.signOutText}>{t('mobile.signOut')}</Text>
         </Pressable>
       </View>
@@ -182,6 +183,10 @@ export function DashboardView({
           style={[styles.smallButton, generating && styles.buttonDisabled]}
           onPress={onGenerateDigest}
           disabled={generating}
+          accessibilityRole="button"
+          accessibilityLabel={t('mobile.generate')}
+          accessibilityState={{ disabled: generating, busy: generating }}
+          aria-busy={generating}
         >
           {generating ? (
             <ActivityIndicator color={palette.roseInk} size="small" />
