@@ -86,6 +86,14 @@ describe('F-89 preference precedence', () => {
     expect(r).toEqual({ locale: 'es', source: 'org' });
   });
 
+  it('ignores malformed or out-of-range quality weights', () => {
+    for (const invalid of ['0.9garbage', '1.1', '-0.1', '0.1234', '0.8=1', '']) {
+      expect(pickFromAcceptLanguage(`es;q=${invalid},ja;q=0.4`), invalid).toBe('ja');
+    }
+    expect(pickFromAcceptLanguage('es;q=0,ja;q=0.001')).toBe('ja');
+    expect(pickFromAcceptLanguage('es;q=1.000,ja;q=0.999')).toBe('es');
+    expect(pickFromAcceptLanguage('es;q=oops')).toBeUndefined();
+  });
   it('honors q-weights and header order on ties', () => {
     expect(pickFromAcceptLanguage('es;q=0.4,ja;q=0.9')).toBe('ja');
     expect(pickFromAcceptLanguage('it,de')).toBe('it');
