@@ -28,6 +28,13 @@ const adminPool = coldPerformance && adminUrl ? new pg.Pool({
   statement_timeout: 120_000,
   application_name: 'axiom-cold-retrieval-observer',
 }) : undefined;
+// Map a TOAST table or its index to the owning application relation.
+// Shared by the failure diagnostic and the real-catalog regression below.
+const toastOwnerJoins = `
+  LEFT JOIN pg_index toast_index ON toast_index.indexrelid = c.oid
+  LEFT JOIN pg_class toast_owner ON toast_owner.reltoastrelid = COALESCE(toast_index.indrelid, c.oid)
+  LEFT JOIN pg_namespace toast_owner_ns ON toast_owner_ns.oid = toast_owner.relnamespace
+`;
 const orgId = '11111111-1111-4111-8111-111111111111';
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 function digestJob(orgId: string, payload: Record<string, unknown> = {}): JobRow {
@@ -346,20 +353,21 @@ async function measureColdRetrievalPerformance() {
                 JOIN pg_index i ON i.indrelid = parent.reltoastrelid
                 WHERE n.nspname = 'public' AND parent.relname <> $1 AND parent.reltoastrelid <> 0
               ), remaining_application_buffers AS (
-                SELECT c.relname, b.relforknumber, b.usagecount, b.pinning_backends, b.isdirty
+                SELECT c.relname, toast_owner.relname AS toast_parent, toast_owner_ns.nspname AS toast_parent_schema, b.relforknumber, b.usagecount, b.pinning_backends, b.isdirty
                 FROM pg_buffercache b
                 JOIN pg_class c ON c.oid = pg_filenode_relation(b.reltablespace, b.relfilenode)
+                ${toastOwnerJoins}
                 JOIN application_relations a ON a.oid = c.oid
                 WHERE b.reldatabase = (SELECT oid FROM pg_database WHERE datname = current_database())
                   AND b.relforknumber <> 1
               )
-              SELECT relname, relforknumber, count(*)::int AS resident,
+              SELECT relname, toast_parent, toast_parent_schema, relforknumber, count(*)::int AS resident,
                 count(*) FILTER (WHERE pinning_backends > 0)::int AS pinned,
                 count(*) FILTER (WHERE isdirty)::int AS dirty,
                 max(pinning_backends)::int AS max_pinning_backends,
                 array_agg(DISTINCT usagecount ORDER BY usagecount) AS usage_counts
               FROM remaining_application_buffers
-              GROUP BY relname, relforknumber
+              GROUP BY relname, toast_parent, toast_parent_schema, relforknumber
               ORDER BY count(*) DESC, relname, relforknumber
               LIMIT 20
             `, [cacheBusterName]);
@@ -496,6 +504,23 @@ describe.skipIf(!url)('exemplar retrieval in real PostgreSQL', () => {
       await measureColdRetrievalPerformance();
     }, 10 * 60_000);
   }
+  it('maps TOAST and TOAST index relations to their application parent', async () => {
+    const result = await pool.query(`
+      SELECT c.relname, c.relkind, toast_owner.relname AS toast_parent,
+        toast_owner_ns.nspname AS toast_parent_schema
+      FROM pg_class c
+      ${toastOwnerJoins}
+      WHERE c.oid IN (
+        SELECT reltoastrelid FROM pg_class WHERE oid = 'public.api_key'::regclass
+        UNION
+        SELECT i.indexrelid FROM pg_index i
+        WHERE i.indrelid = (SELECT reltoastrelid FROM pg_class WHERE oid = 'public.api_key'::regclass)
+      )
+    `);
+    expect(result.rows.some(row => row.relkind === 't')).toBe(true);
+    expect(result.rows.some(row => row.relkind === 'i')).toBe(true);
+    expect(result.rows.every(row => row.toast_parent === 'api_key' && row.toast_parent_schema === 'public')).toBe(true);
+  });
   it('builds digest cards only from matching published provider snapshots, with truthful units', async () => {
     await fixture(async tx => {
       const tenant = randomUUID(), modelId = randomUUID(), bundleId = randomUUID();
