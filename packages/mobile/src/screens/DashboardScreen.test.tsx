@@ -183,3 +183,21 @@ it('does not describe failed panels as empty or healthy', () => {
   expect(html).not.toContain(catalog.t('en', 'mobile.digestEmpty'));
   expect(html).toContain(catalog.t('en', 'mobile.language'));
 });
+
+
+it.each(['en', 'es', 'ja', 'it', 'pt-BR', 'de'] as const)(
+  'exposes localized dashboard action names and busy state in %s', (locale) => {
+    const idle = render({ uiLocale: snapshot(locale) });
+    const busy = render({ uiLocale: snapshot(locale), generating: true });
+    const action = (html: string, key: 'mobile.signOut' | 'mobile.generate') =>
+      (html.match(/<[^>]+>/g) ?? []).find(tag => tag.includes(`aria-label="${catalog.t(locale, key)}"`));
+    for (const html of [idle, busy]) {
+      expect(action(html, 'mobile.signOut')).toContain('role="button"');
+      expect(action(html, 'mobile.generate')).toContain('role="button"');
+    }
+    expect(action(busy, 'mobile.generate')).toContain('aria-busy="true"');
+    expect(action(busy, 'mobile.generate')).toContain('aria-disabled="true"');
+    expect(action(idle, 'mobile.generate')).not.toContain('aria-busy="true"');
+    expect(action(idle, 'mobile.generate')).not.toContain('aria-disabled="true"');
+  },
+);
