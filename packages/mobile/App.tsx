@@ -5,6 +5,7 @@ import { SafeAreaProvider, SafeAreaView, initialWindowMetrics } from 'react-nati
 import { restoreSession, type SessionUser } from './src/api/auth';
 import { getUiLocale } from './src/api/endpoints';
 import DashboardScreen from './src/screens/DashboardScreen';
+import { createLocaleIntentOwner, invalidateLocaleIntentOwner } from './src/screens/locale-save-intent';
 import LoginScreen from './src/screens/LoginScreen';
 import RelayScreen from './src/screens/RelayScreen';
 import PatreonScreen from './src/screens/PatreonScreen';
@@ -38,16 +39,17 @@ function AppContent() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [tab, setTab] = useState<Tab>('dashboard');
   const [locale, setLocale] = useState<SupportedLocale>('en');
+  const [localeOwner, setLocaleOwner] = useState(() => createLocaleIntentOwner<SupportedLocale>());
 
   useEffect(() => {
     let mounted = true;
-    void getUiLocale().then((snapshot) => {
-      if (mounted) setLocale(snapshot.locale);
-    }).catch(() => undefined);
     void restoreSession()
       .then((session) => {
         if (!mounted) return;
         setUser(session?.user ?? null);
+        void getUiLocale().then((snapshot) => {
+          if (mounted && localeOwner.active !== false && !localeOwner.current && !localeOwner.confirmedSnapshot) setLocale(snapshot.locale);
+        }).catch(() => undefined);
       })
       .finally(() => {
         if (mounted) setRestoring(false);
@@ -58,11 +60,21 @@ function AppContent() {
   }, []);
 
   function handleAuthed(nextUser: SessionUser) {
+    invalidateLocaleIntentOwner(localeOwner);
+    const nextOwner = createLocaleIntentOwner<SupportedLocale>();
+    setLocaleOwner(nextOwner);
+    setLocale('en');
+    void getUiLocale().then((snapshot) => {
+      if (nextOwner.active !== false && !nextOwner.current && !nextOwner.confirmedSnapshot) setLocale(snapshot.locale);
+    }).catch(() => undefined);
     setUser(nextUser);
     setTab('dashboard');
   }
 
   function handleSignOut() {
+    invalidateLocaleIntentOwner(localeOwner);
+    setLocaleOwner(createLocaleIntentOwner<SupportedLocale>());
+    setLocale('en');
     setUser(null);
     setTab('dashboard');
   }
@@ -93,7 +105,7 @@ function AppContent() {
       </View>
       <View style={styles.body}>
         {tab === 'dashboard' ? (
-          <DashboardScreen user={user} onSignOut={handleSignOut} onLocaleChange={setLocale} />
+          <DashboardScreen user={user} onSignOut={handleSignOut} onLocaleChange={setLocale} localeOwner={localeOwner} />
         ) : tab === 'patreon' ? (
           <PatreonScreen user={user} />
         ) : tab === 'consent' ? (
