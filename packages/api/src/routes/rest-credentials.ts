@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { and, eq, isNull } from 'drizzle-orm';
+import { createHash, randomUUID } from 'node:crypto';
 import { createRestToken } from '@axiom/auth';
 import { schema } from '@axiom/db';
 import type { AppBindings } from '../index.js';
@@ -30,16 +31,55 @@ router.post('/rest-credentials', async c => {
   catch (e) { return apiError(c, e instanceof RequestBodyTooLargeError ? 413 : 400, statusTitle(e instanceof RequestBodyTooLargeError ? 413 : 400), 'invalid credential request'); }
   const body = issueBody.safeParse(raw);
   if (!body.success) return apiError(c, 400, statusTitle(400), 'invalid credential request');
-  const issued = createRestToken(orgId);
-  const expiresAt = new Date(Date.now() + body.data.ttlSeconds * 1000);
-  const row = await withOrgContext(orgId, async tx => {
+  const idempotencyKey = c.req.header('Idempotency-Key');
+  if (!idempotencyKey || Buffer.byteLength(idempotencyKey, 'utf8') > 256)
+    return apiError(c, 400, statusTitle(400), 'a bounded Idempotency-Key is required');
+
+  // Namespace the caller-supplied key by trusted subject. Do not store the
+  // original key, the token, or a token-bearing HTTP response in the ledger.
+  const ledgerKey = createHash('sha256').update(JSON.stringify([userId, idempotencyKey])).digest('hex');
+  const requestHash = createHash('sha256').update(JSON.stringify(body.data)).digest('hex');
+  const route = '/api/v1/rest-credentials';
+  const result = await withOrgContext(orgId, async tx => {
+    const [reservation] = await tx.insert(schema.apiIdempotency).values({
+      orgId, method: 'POST', route, idemKey: ledgerKey, requestHash,
+      state: 'pending', ownerToken: randomUUID(), expiresAt: new Date('9999-12-31T23:59:59.000Z'),
+    }).onConflictDoNothing({
+      target: [schema.apiIdempotency.orgId, schema.apiIdempotency.method,
+        schema.apiIdempotency.route, schema.apiIdempotency.idemKey],
+    }).returning({ id: schema.apiIdempotency.id });
+    if (!reservation) {
+      const [existing] = await tx.select().from(schema.apiIdempotency).where(and(
+        eq(schema.apiIdempotency.orgId, orgId), eq(schema.apiIdempotency.method, 'POST'),
+        eq(schema.apiIdempotency.route, route), eq(schema.apiIdempotency.idemKey, ledgerKey),
+      )).limit(1);
+      if (!existing || existing.requestHash !== requestHash) return { kind: 'conflict' as const };
+      const metadata = existing.responseBody as { credentialId?: unknown; expiresAt?: unknown } | null;
+      if (existing.state !== 'completed' || !metadata || typeof metadata.credentialId !== 'string' || typeof metadata.expiresAt !== 'string')
+        return { kind: 'unavailable' as const };
+      return { kind: 'replay' as const, credentialId: metadata.credentialId, expiresAt: metadata.expiresAt };
+    }
+
+    const issued = createRestToken(orgId);
+    const expiresAt = new Date(Date.now() + body.data.ttlSeconds * 1000);
     const [created] = await tx.insert(schema.apiKey).values({ orgId, subjectUserId: userId, name: body.data.name, keyPrefix: 'ftrest_v1', keyHash: issued.digest, scopes: body.data.scopes, expiresAt }).returning({ id: schema.apiKey.id });
     if (!created) throw new Error('credential issuance failed');
     await writeAudit(tx, orgId, userId, 'rest.credential.create', created.id, { scopes: body.data.scopes, expiresAt: expiresAt.toISOString() });
-    return created;
+    await tx.update(schema.apiIdempotency).set({
+      state: 'completed', ownerToken: null, status: 409, responseBody: { credentialId: created.id, expiresAt: expiresAt.toISOString() },
+    }).where(eq(schema.apiIdempotency.id, reservation.id));
+    return { kind: 'issued' as const, id: created.id, token: issued.token, expiresAt: expiresAt.toISOString() };
   });
   c.header('Cache-Control', 'no-store');
-  return c.json({ data: { id: row.id, token: issued.token, scopes: body.data.scopes, expiresAt: expiresAt.toISOString() } }, 201);
+  if (result.kind === 'conflict')
+    return apiError(c, 409, statusTitle(409), 'Idempotency-Key was already used with a different request');
+  if (result.kind === 'unavailable')
+    return apiError(c, 503, statusTitle(503), 'credential issuance state unavailable');
+  if (result.kind === 'replay')
+    return apiError(c, 409, statusTitle(409), 'Credential was already issued; revoke it before creating a new credential', {
+      credentialId: result.credentialId, expiresAt: result.expiresAt,
+    });
+  return c.json({ data: { id: result.id, token: result.token, scopes: body.data.scopes, expiresAt: result.expiresAt } }, 201);
 });
 
 router.post('/rest-credentials/:id/revoke', async c => {
