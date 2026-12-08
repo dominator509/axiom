@@ -44,4 +44,10 @@ assert.equal(withAmbientCredentials.status, 2);
 assert.match(withAmbientCredentials.stderr, /refuses ambient database or cloud credentials/);
 assert.doesNotMatch(`${withAmbientCredentials.stdout}${withAmbientCredentials.stderr}`, /ambient\.invalid|recovery-fixture-secret/);
 
+const preCleanupTests = spawnSync(process.execPath, ['--test', resolve(root, 'scripts/test-precleanup-evidence.mjs')], {
+  cwd: root, env: safeEnv, encoding: 'utf8', timeout: 10_000, windowsHide: true,
+});
+assert.equal(preCleanupTests.status, 0, 'pre-cleanup evidence ordering checks must pass before Docker');
+process.stdout.write(preCleanupTests.stdout);
+
 console.log('recovery harness guards: 10 passed, 0 failed, 0 skipped; missing opt-in, source-bound image, and ambient credential controls rejected before Docker');

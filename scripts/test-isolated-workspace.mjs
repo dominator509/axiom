@@ -1,7 +1,8 @@
+import { preserveBeforeCleanup } from './precleanup-evidence.mjs';
 // Local equivalent of the CI test setup. Never loads .env or uses recovered data.
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 assert.equal(process.argv[2], '--isolated-fixture');
@@ -24,6 +25,10 @@ if (focusedReadiness) {
   process.exit(result.status ?? 1);
 }
 const coldRunId = randomBytes(8).toString('hex');
+const evidenceDir = new URL(`../var/isolated-workspace/${coldRunId}/`, import.meta.url);
+mkdirSync(evidenceDir, { recursive: true, mode: 0o700 });
+let databaseEvidenceSaved = false;
+let testExitCode = null;
 const container = focusedColdRetrieval ? `axiom-cold-retrieval-db-${coldRunId}` : 'axiom-ci-local-6cefdc1';
 const network = `axiom-cold-retrieval-net-${coldRunId}`;
 const postgresImage = 'timescale/timescaledb:2.29.2-pg16@sha256:289d55704b1b3ee8263cd3805c6930f9cd54506835a8f19f9b85dad17d5c5a8a';
@@ -95,6 +100,7 @@ async function waitForPostgres() {
   }
   throw new Error('Timed out waiting for the run-owned PostgreSQL container');
 }
+let created = false;
 let hostPort = '55432';
 let containerId = '';
 try {
@@ -134,7 +140,6 @@ if (focusedColdRetrieval) {
 const database = `axiom_workspace_test_${randomBytes(8).toString('hex')}`;
 const sql = input => docker(['exec', '-i', container, 'psql', '-X', '-w', '-q', '-t', '-A', '-1',
   '-U', 'axiom', '-d', database, '-v', 'ON_ERROR_STOP=1'], input);
-let created = false;
 try {
   docker(['exec', container, 'createdb', '-U', 'axiom', database]);
   created = true;
@@ -179,15 +184,27 @@ try {
     child.on('error', reject);
     child.on('exit', code => resolve(code ?? 1));
   });
+  testExitCode = code;
   process.exitCode = code;
 } finally {
   if (created) {
     assert.match(database, /^axiom_workspace_test_[0-9a-f]{16}$/);
     assert.equal(inspect().id, metadata.id);
-    docker(['exec', container, 'dropdb', '-U', 'axiom', database]);
-    console.log(JSON.stringify({ removed_disposable_fixture: database, recovered_database_untouched: true }));
+    preserveBeforeCleanup(new URL('before-database-cleanup.json', evidenceDir),
+      { kind: 'isolated-workspace', database, runId: coldRunId, testExitCode }, () => {
+        databaseEvidenceSaved = true;
+        docker(['exec', container, 'dropdb', '-U', 'axiom', database]);
+        console.log(JSON.stringify({ removed_disposable_fixture: database, recovered_database_untouched: true }));
+      });
   }
 }
 } finally {
-  cleanupColdResources();
+  if (focusedColdRetrieval && created && !databaseEvidenceSaved) {
+    process.exitCode = 1;
+    console.error('Refusing cold fixture removal: database evidence was not saved');
+  } else {
+    preserveBeforeCleanup(new URL('before-container-cleanup.json', evidenceDir),
+      { kind: 'isolated-workspace-container', runId: coldRunId, testExitCode, databaseEvidenceSaved },
+      () => cleanupColdResources());
+  }
 }
