@@ -292,8 +292,8 @@ export default function DashboardScreen({ user, onSignOut, onLocaleChange, local
     }
     setState((prev) => ({
       ...prev, ...loaded,
-      uiLocale: !canAdoptLocale && localeIntent.confirmedSnapshot !== confirmedAtStart
-        ? localeIntent.confirmedSnapshot ?? loaded.uiLocale : loaded.uiLocale,
+      uiLocale: !canAdoptLocale && (intentAtStart || localeIntent.current || localeIntent.confirmedSnapshot !== confirmedAtStart)
+        ? localeIntent.confirmedSnapshot ?? prev.uiLocale ?? loaded.uiLocale : loaded.uiLocale,
       loading: false,
     }));
   }, [user.role, localeIntent, onLocaleChange]);
