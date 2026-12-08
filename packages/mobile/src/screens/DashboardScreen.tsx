@@ -22,6 +22,7 @@ import {
   type UiLocaleSnapshot,
 } from '../api/endpoints';
 import LocaleSelector from '../components/LocaleSelector';
+import { beginLocaleIntent, finishLocaleIntent, subscribeLocaleIntent, localeIntentView, type LocaleIntent, type LocaleIntentRef } from './locale-save-intent';
 import { CATALOGS, LocaleCatalog, formatDate, formatNumber, type SupportedLocale } from '@axiom/core';
 import { palette, surfaceShadow } from '../theme';
 
@@ -33,6 +34,7 @@ interface DashboardScreenProps {
   user: SessionUser;
   onSignOut: () => void;
   onLocaleChange?: (locale: SupportedLocale) => void;
+  localeOwner?: LocaleIntentRef<SupportedLocale>;
 }
 
 interface DashboardState {
@@ -46,6 +48,7 @@ interface DashboardState {
   togglingViral: boolean;
   generating: boolean;
   savingLocale: boolean;
+  pendingLocale: SupportedLocale | null;
 }
 
 export interface DashboardViewProps {
@@ -60,6 +63,7 @@ export interface DashboardViewProps {
   togglingViral: boolean;
   generating: boolean;
   savingLocale: boolean;
+  pendingLocale?: SupportedLocale | null;
   onToggleViralSharing: (next: boolean) => void;
   onSaveLocale: (locale: SupportedLocale) => void;
   onGenerateDigest: () => void;
@@ -83,6 +87,7 @@ export function DashboardView({
   togglingViral,
   generating,
   savingLocale,
+  pendingLocale = null,
   onToggleViralSharing,
   onSaveLocale,
   onGenerateDigest,
@@ -165,7 +170,7 @@ export function DashboardView({
       {uiLocale ? (
         <>
           <Text style={styles.sectionTitle}>{t('mobile.language')}</Text>
-          <LocaleSelector snapshot={uiLocale} saving={savingLocale} onSave={onSaveLocale} />
+          <LocaleSelector snapshot={uiLocale} saving={savingLocale} pendingLocale={pendingLocale} onSave={onSaveLocale} />
         </>
       ) : null}
 
@@ -237,10 +242,10 @@ export function DashboardView({
  * Org settings (viral-sharing toggle, publishing), weekly digest cards and
  * crash reports — all fetched from the BFF /api/v1/* with the session cookie.
  */
-export default function DashboardScreen({ user, onSignOut, onLocaleChange }: DashboardScreenProps) {
+export default function DashboardScreen({ user, onSignOut, onLocaleChange, localeOwner }: DashboardScreenProps) {
   const [state, setState] = useState<DashboardState>({
     settings: null,
-    uiLocale: null,
+    uiLocale: localeOwner?.confirmedSnapshot ?? null,
     digests: [],
     crashReports: [],
     loading: true,
@@ -248,18 +253,45 @@ export default function DashboardScreen({ user, onSignOut, onLocaleChange }: Das
     actionMessage: null,
     togglingViral: false,
     generating: false,
-    savingLocale: false,
+    savingLocale: localeOwner?.current?.inFlight ?? false,
+    pendingLocale: localeOwner?.current?.locale ?? null,
   });
-  const localeIntent = useRef<string | null>(null);
+  const localLocaleIntent = useRef<LocaleIntent<SupportedLocale> | null>(null);
+  const localeIntent: LocaleIntentRef<SupportedLocale> = localeOwner ?? localLocaleIntent;
+  useEffect(() => subscribeLocaleIntent(localeIntent, () => {
+    setState(prev => {
+      const view = localeIntentView(localeIntent, prev.uiLocale);
+      return prev.pendingLocale === view.pendingLocale && prev.savingLocale === view.savingLocale && prev.uiLocale === view.uiLocale
+        ? prev : { ...prev, ...view };
+    });
+  }), [localeIntent]);
   const locale = state.uiLocale?.locale ?? 'en';
   const localeCatalog = useMemo(() => new LocaleCatalog(CATALOGS), []);
   const t = useCallback((key: string, values?: Record<string, string | number>) => localeCatalog.t(locale, key, values), [locale, localeCatalog]);
 
+  const dashboardLoadGeneration = useRef(0);
+  useEffect(() => () => { dashboardLoadGeneration.current += 1; }, []);
+
   const loadAll = useCallback(async () => {
+    const generation = ++dashboardLoadGeneration.current;
+    const confirmedAtStart = localeIntent.confirmedSnapshot;
+    const intentAtStart = localeIntent.current;
     setState((prev) => ({ ...prev, loading: true, error: null }));
     const loaded = await loadDashboard(user.role);
-    setState((prev) => ({ ...prev, ...loaded, loading: false }));
-  }, [user.role]);
+    if (localeIntent.active === false || dashboardLoadGeneration.current !== generation) return;
+    const canAdoptLocale = !intentAtStart && !localeIntent.current
+      && localeIntent.confirmedSnapshot === confirmedAtStart && loaded.uiLocale !== null;
+    if (canAdoptLocale && loaded.uiLocale) {
+      localeIntent.confirmedSnapshot = loaded.uiLocale;
+      onLocaleChange?.(loaded.uiLocale.locale);
+    }
+    setState((prev) => ({
+      ...prev, ...loaded,
+      uiLocale: !canAdoptLocale && localeIntent.confirmedSnapshot !== confirmedAtStart
+        ? localeIntent.confirmedSnapshot ?? loaded.uiLocale : loaded.uiLocale,
+      loading: false,
+    }));
+  }, [user.role, localeIntent, onLocaleChange]);
 
   useEffect(() => {
     void loadAll();
@@ -286,17 +318,18 @@ export default function DashboardScreen({ user, onSignOut, onLocaleChange }: Das
   }
 
   async function handleSaveLocale(locale: SupportedLocale) {
-    if (state.savingLocale) return;
-    localeIntent.current ??= createIdempotencyKey();
-    setState((prev) => ({ ...prev, savingLocale: true, actionMessage: null, error: null }));
+    const intent = beginLocaleIntent(localeIntent, locale, createIdempotencyKey);
+    if (!intent) return;
+    setState((prev) => ({ ...prev, savingLocale: true, pendingLocale: locale, actionMessage: null, error: null }));
     try {
-      const updated = await patchUiLocale(locale, 'user', localeIntent.current);
+      const updated = await patchUiLocale(locale, 'user', intent.key);
       if (updated.locale !== locale || updated.userLocale !== locale) throw new Error('unconfirmed language preference');
-      localeIntent.current = null;
+      if (!finishLocaleIntent(localeIntent, intent, true, updated)) return;
       onLocaleChange?.(updated.locale);
-      setState((prev) => ({ ...prev, uiLocale: updated, savingLocale: false, actionMessage: localeCatalog.t(updated.locale, 'mobile.languageSaved', { locale: updated.locale }) }));
+      setState((prev) => ({ ...prev, uiLocale: updated, savingLocale: false, pendingLocale: null, actionMessage: localeCatalog.t(updated.locale, 'mobile.languageSaved', { locale: updated.locale }) }));
     } catch (err) {
-      setState((prev) => ({ ...prev, savingLocale: false, error: err instanceof Error ? err.message : String(err) }));
+      if (!finishLocaleIntent(localeIntent, intent, false)) return;
+      setState((prev) => ({ ...prev, savingLocale: false, pendingLocale: intent.locale, error: err instanceof Error ? err.message : String(err) }));
     }
   }
 
@@ -341,6 +374,7 @@ export default function DashboardScreen({ user, onSignOut, onLocaleChange }: Das
       togglingViral={state.togglingViral}
       generating={state.generating}
       savingLocale={state.savingLocale}
+      pendingLocale={state.pendingLocale}
       onToggleViralSharing={(next) => void handleToggleViralSharing(next)}
       onSaveLocale={(nextLocale) => void handleSaveLocale(nextLocale)}
       onGenerateDigest={() => void handleGenerateDigest()}

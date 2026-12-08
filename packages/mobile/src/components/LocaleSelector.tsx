@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { UiLocaleSnapshot } from '../api/endpoints';
 import { CATALOGS, LocaleCatalog, type SupportedLocale } from '@axiom/core';
 import { palette } from '../theme';
+import { localeChoiceDisabled } from '../screens/locale-save-intent';
 
 const LABELS: Record<SupportedLocale, string> = {
   en: 'English',
@@ -19,10 +20,11 @@ const catalog = new LocaleCatalog(CATALOGS);
 interface LocaleSelectorProps {
   snapshot: UiLocaleSnapshot;
   saving: boolean;
+  pendingLocale?: SupportedLocale | null;
   onSave: (locale: SupportedLocale) => void;
 }
 
-export default function LocaleSelector({ snapshot, saving, onSave }: LocaleSelectorProps) {
+export default function LocaleSelector({ snapshot, saving, pendingLocale = null, onSave }: LocaleSelectorProps) {
   const t = (key: string) => catalog.t(snapshot.locale, key);
   return (
     <View style={styles.card} accessibilityLabel={t('settings.language')}>
@@ -31,15 +33,16 @@ export default function LocaleSelector({ snapshot, saving, onSave }: LocaleSelec
       <View style={styles.options}>
         {snapshot.supportedLocales.map((locale) => {
           const selected = snapshot.locale === locale || snapshot.userLocale === locale;
+          const disabled = localeChoiceDisabled(saving, pendingLocale, locale);
           return (
             <Pressable
               key={locale}
               accessibilityRole="button"
-              accessibilityState={{ selected, disabled: saving }}
+              accessibilityState={{ selected, disabled }}
               accessibilityLabel={`${t('settings.interfaceLanguage')}: ${LABELS[locale]}`}
-              disabled={saving}
+              disabled={disabled}
               onPress={() => onSave(locale)}
-              style={[styles.option, selected && styles.optionSelected, saving && styles.optionDisabled]}
+              style={[styles.option, selected && styles.optionSelected, disabled && styles.optionDisabled]}
             >
               <Text style={[styles.optionText, selected && styles.optionTextSelected]}>{LABELS[locale]}</Text>
             </Pressable>
