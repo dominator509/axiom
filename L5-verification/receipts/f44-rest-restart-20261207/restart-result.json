@@ -1,0 +1,80 @@
+{
+  "source": "8b5cfdc1100dc846754102b879e20e478bec113a",
+  "checks": [
+    {
+      "name": "isolated no-route namespace",
+      "pass": true
+    },
+    {
+      "name": "preexisting synthetic schema",
+      "pass": true
+    },
+    {
+      "name": "first API process ready",
+      "pass": true
+    },
+    {
+      "name": "synthetic signup",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "synthetic owner session",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "issue credential",
+      "pass": true,
+      "status": 201
+    },
+    {
+      "name": "issue control credential",
+      "pass": true,
+      "status": 201
+    },
+    {
+      "name": "credential works before revocation",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "revoke credential",
+      "pass": true,
+      "status": 200
+    },
+    {
+      "name": "revocation stored",
+      "pass": true
+    },
+    {
+      "name": "revoked credential denied before restart",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "first API process stopped",
+      "pass": true
+    },
+    {
+      "name": "second API process ready",
+      "pass": true
+    },
+    {
+      "name": "revoked credential denied after restart",
+      "pass": true,
+      "status": 401
+    },
+    {
+      "name": "unrevoked control works after restart",
+      "pass": true,
+      "status": 200
+    }
+  ],
+  "passed": 15,
+  "failed": 0,
+  "skipped": 0,
+  "api_stopped": true,
+  "postgres_stopped": true,
+  "scope": "synthetic task-owned cloned database, no migrations, real local HTTP sessions; prior dependency lock differs"
+}
