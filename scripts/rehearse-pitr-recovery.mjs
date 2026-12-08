@@ -1,3 +1,4 @@
+import { preserveBeforeCleanup } from './precleanup-evidence.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -754,36 +755,38 @@ try {
   let imageResourcesClean = false;
   let clientConfigClean = false;
   try {
-    if (dockerReady) {
-      const containers = docker(['ps', '-aq', '--filter', `label=${labelKey}=${labelValue}`]).split(/\r?\n/).filter(Boolean);
-      for (const container of containers) {
-        const labels = docker(['inspect', '--format', `{{index .Config.Labels "${labelKey}"}}`, container]);
-        if (labels !== labelValue) throw new Error('Refusing to remove a container with a different rehearsal label');
-        docker(['rm', '-f', container]);
-      }
-      const volumes = docker(['volume', 'ls', '-q', '--filter', `label=${labelKey}=${labelValue}`]).split(/\r?\n/).filter(Boolean);
-      for (const target of volumes) {
-        const labels = docker(['volume', 'inspect', '--format', `{{index .Labels "${labelKey}"}}`, target]);
-        if (labels !== labelValue) throw new Error('Refusing to remove a volume with a different rehearsal label');
-        docker(['volume', 'rm', target]);
-      }
-      for (const [ref, expectedImage] of [[apiImage, 'axiom-recovery-api'], [workerImage, 'axiom-recovery-worker']]) {
-        const labels = docker(['image', 'inspect', '--format',
-          '{{index .Config.Labels "axiom.purpose"}}|{{index .Config.Labels "axiom.rehearsal-run"}}|{{index .Config.Labels "org.opencontainers.image.revision"}}', ref]);
-        if (labels !== `isolated-recovery-dr|${recoveryRunId}|${testedSha}` || !ref.startsWith(`${expectedImage}:`)) {
-          throw new Error('Refusing to remove a recovery image without matching run/source labels');
+    preserveBeforeCleanup(join(receiptDir, 'pre-cleanup.json'), { ...receipt, failure }, () => {
+      if (dockerReady) {
+        const containers = docker(['ps', '-aq', '--filter', `label=${labelKey}=${labelValue}`]).split(/\r?\n/).filter(Boolean);
+        for (const container of containers) {
+          const labels = docker(['inspect', '--format', `{{index .Config.Labels "${labelKey}"}}`, container]);
+          if (labels !== labelValue) throw new Error('Refusing to remove a container with a different rehearsal label');
+          docker(['rm', '-f', container]);
         }
-        docker(['image', 'rm', ref]);
+        const volumes = docker(['volume', 'ls', '-q', '--filter', `label=${labelKey}=${labelValue}`]).split(/\r?\n/).filter(Boolean);
+        for (const target of volumes) {
+          const labels = docker(['volume', 'inspect', '--format', `{{index .Labels "${labelKey}"}}`, target]);
+          if (labels !== labelValue) throw new Error('Refusing to remove a volume with a different rehearsal label');
+          docker(['volume', 'rm', target]);
+        }
+        for (const [ref, expectedImage] of [[apiImage, 'axiom-recovery-api'], [workerImage, 'axiom-recovery-worker']]) {
+          const labels = docker(['image', 'inspect', '--format',
+            '{{index .Config.Labels "axiom.purpose"}}|{{index .Config.Labels "axiom.rehearsal-run"}}|{{index .Config.Labels "org.opencontainers.image.revision"}}', ref]);
+          if (labels !== `isolated-recovery-dr|${recoveryRunId}|${testedSha}` || !ref.startsWith(`${expectedImage}:`)) {
+            throw new Error('Refusing to remove a recovery image without matching run/source labels');
+          }
+          docker(['image', 'rm', ref]);
+        }
+        const remainingContainers = docker(['ps', '-aq', '--filter', `label=${labelKey}=${labelValue}`]);
+        const remainingVolumes = docker(['volume', 'ls', '-q', '--filter', `label=${labelKey}=${labelValue}`]);
+        const remainingImages = docker(['image', 'ls', '-aq', '--filter', `label=axiom.rehearsal-run=${recoveryRunId}`,
+          '--filter', 'label=axiom.purpose=isolated-recovery-dr']);
+        imageResourcesClean = remainingImages === ''
+          && [apiImage, workerImage].every(ref => run('docker', ['image', 'inspect', ref], { env: dockerEnv }).status !== 0);
+        dockerResourcesClean = remainingContainers === '' && remainingVolumes === '';
+        if (!dockerResourcesClean || !imageResourcesClean) failure ??= 'Owned Docker resource cleanup could not be verified';
       }
-      const remainingContainers = docker(['ps', '-aq', '--filter', `label=${labelKey}=${labelValue}`]);
-      const remainingVolumes = docker(['volume', 'ls', '-q', '--filter', `label=${labelKey}=${labelValue}`]);
-      const remainingImages = docker(['image', 'ls', '-aq', '--filter', `label=axiom.rehearsal-run=${recoveryRunId}`,
-        '--filter', 'label=axiom.purpose=isolated-recovery-dr']);
-      imageResourcesClean = remainingImages === ''
-        && [apiImage, workerImage].every(ref => run('docker', ['image', 'inspect', ref], { env: dockerEnv }).status !== 0);
-      dockerResourcesClean = remainingContainers === '' && remainingVolumes === '';
-      if (!dockerResourcesClean || !imageResourcesClean) failure ??= 'Owned Docker resource cleanup could not be verified';
-    }
+    });
   } catch {
     dockerResourcesClean = false;
     failure ??= 'Owned Docker resource cleanup could not be verified';

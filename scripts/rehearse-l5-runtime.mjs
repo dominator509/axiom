@@ -1,3 +1,4 @@
+import { preserveBeforeCleanup } from './precleanup-evidence.mjs';
 // Source-bound local acceptance. Every database, model volume and target is owned.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -313,8 +314,10 @@ try {
     receipt.secretDelivery.rootKeyInEnvironment = false;
     receipt.secretDelivery.readOnlyMountVerified = true;
     receipt.passed += 5;
-    for (const name of [...owned.containers].reverse()) remove('containers', name);
-    for (const name of [...owned.volumes].reverse()) remove('volumes', name);
+    preserveBeforeCleanup(join(directory, `pre-cleanup-${repetition}.json`), JSON.parse(scrub(JSON.stringify(receipt))), () => {
+      for (const name of [...owned.containers].reverse()) remove('containers', name);
+      for (const name of [...owned.volumes].reverse()) remove('volumes', name);
+    });
     unlinkSync(egressKekFile);
     secretFiles.delete(egressKekFile);
     assert.equal(existsSync(egressKekFile), false, 'Generated root key file must be removed after its fixture');
@@ -325,9 +328,13 @@ try {
   receipt.failed++;
   receipt.error = scrub(error.message);
 } finally {
-  for (const kind of ['containers', 'volumes', 'images']) for (const name of [...owned[kind]].reverse()) {
-    try { remove(kind, name); } catch { receipt.failed++; }
-  }
+  try {
+    preserveBeforeCleanup(join(directory, 'pre-cleanup-final.json'), JSON.parse(scrub(JSON.stringify(receipt))), () => {
+      for (const kind of ['containers', 'volumes', 'images']) for (const name of [...owned[kind]].reverse()) {
+        try { remove(kind, name); } catch { receipt.failed++; }
+      }
+    });
+  } catch { receipt.failed++; }
   for (const file of [...secretFiles]) {
     try {
       if (!existsSync(file)) throw new Error('Generated root key file disappeared before cleanup');
