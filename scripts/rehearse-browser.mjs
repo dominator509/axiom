@@ -1,3 +1,4 @@
+import { preserveBeforeCleanup } from './precleanup-evidence.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -229,9 +230,11 @@ try {
     await wait();
     if (repetition === 1) { await journey('negative-brand'); await journey('negative-cookie'); }
     await journey('configured');
-    for (const container of [dashboard, api, egress, runner, db]) remove('containers', container);
-    remove('volumes', volume);
-    remove('networks', fixture);
+    preserveBeforeCleanup(join(directory, `pre-cleanup-${repetition}.json`), JSON.parse(scrub(JSON.stringify(receipt))), () => {
+      for (const container of [dashboard, api, egress, runner, db]) remove('containers', container);
+      remove('volumes', volume);
+      remove('networks', fixture);
+    });
   }
   receipt.status = 'passed';
 } catch (error) {
@@ -240,12 +243,16 @@ try {
   console.error(receipt.error);
   process.exitCode = 1;
 } finally {
-  for (const kind of ['containers', 'volumes', 'networks', 'images']) {
-    for (const name of [...owned[kind]].reverse()) {
-      try { remove(kind, name); }
-      catch { receipt.cleanup.push({ kind, name, removed: false }); receipt.status = 'failed'; process.exitCode = 1; }
-    }
-  }
+  try {
+    preserveBeforeCleanup(join(directory, 'pre-cleanup-final.json'), JSON.parse(scrub(JSON.stringify(receipt))), () => {
+      for (const kind of ['containers', 'volumes', 'networks', 'images']) {
+        for (const name of [...owned[kind]].reverse()) {
+          try { remove(kind, name); }
+          catch { receipt.cleanup.push({ kind, name, removed: false }); receipt.status = 'failed'; process.exitCode = 1; }
+        }
+      }
+    });
+  } catch { receipt.status = 'failed'; process.exitCode = 1; }
   try {
     let empty = true;
     for (const [kind, args] of [['containers', ['ps', '-a']], ['volumes', ['volume', 'ls']], ['networks', ['network', 'ls']]]) {

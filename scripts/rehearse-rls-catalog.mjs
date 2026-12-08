@@ -1,3 +1,4 @@
+import { preserveBeforeCleanup } from './precleanup-evidence.mjs';
 // Real migrated PostgreSQL; no existing URL, environment file, host mount or port.
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
@@ -206,14 +207,16 @@ try {
   process.exitCode = 1;
 } finally {
   try {
-    if (created) {
-      const info = inspectOwned();
-      assert.equal(info.labels[label], id, 'Refuse cleanup of unowned container');
-      docker(['rm', '--force', '--volumes', info.Id]);
-      const remaining = docker(['ps', '-a', '--filter', `label=${label}=${id}`, '--format', '{{.ID}}']);
-      assert.equal(remaining, '', 'Owned container remains');
-    }
-    receipt.cleanup = true;
+    preserveBeforeCleanup(new URL('pre-cleanup.json', output), receipt, () => {
+      if (created) {
+        const info = inspectOwned();
+        assert.equal(info.labels[label], id, 'Refuse cleanup of unowned container');
+        docker(['rm', '--force', '--volumes', info.Id]);
+        const remaining = docker(['ps', '-a', '--filter', `label=${label}=${id}`, '--format', '{{.ID}}']);
+        assert.equal(remaining, '', 'Owned container remains');
+      }
+      receipt.cleanup = true;
+    });
   } catch { receipt.failed++; receipt.cleanup = false; process.exitCode = 1; }
   receipt.total = receipt.passed + receipt.failed + receipt.skipped;
   writeFileSync(new URL('receipt.json', output), JSON.stringify(receipt, null, 2) + '\n');
