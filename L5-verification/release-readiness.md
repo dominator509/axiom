@@ -1,5 +1,16 @@
 # Release readiness: evidence register and execution order
 
+## 2026-12-08 reconciliation checkpoint
+
+Main at `8919b7c8f979a7413eafeb459539523c0e839d85` includes three reviewed, limited evidence slices:
+
+- [PR #261](https://github.com/dominator509/axiom/pull/261) addresses confirmed mobile locale display during an unresolved save. Its [exact-head CI](https://github.com/dominator509/axiom/actions/runs/48080348573) passed 12 jobs on `a79388ba61cac8041258491aeadc85826b34736e`; synthetic locale checks do not establish native-device or human acceptance.
+- [PR #262](https://github.com/dominator509/axiom/pull/262) records a synthetic REST bearer revocation/restart journey: revoked token denied after restart and unrevoked control accepted. Its [exact-head CI](https://github.com/dominator509/axiom/actions/runs/48080441944) passed 12 jobs on `d9be030afc74b6edec9a3192688c05a02fc3e75a`. The local journey used a dependency copy from an older lockfile and does not prove a frozen install or release acceptance.
+- [PR #263](https://github.com/dominator509/axiom/pull/263) records nine residual buffers mapped to the viral exemplar TOAST relation and index in one failed cold-fixture run. Its [exact-head CI](https://github.com/dominator509/axiom/actions/runs/48080344316) passed 12 jobs on `e6f8fe8b4bb9c1cece9854db17671b02b5af74eb`. The separate earlier 34-buffer observation lacks that mapping; the cause of residual pages remains unproven.
+
+These are historical candidate-head results, not an exact-main release run. The evidence register remains 28 accepted and 26 open; feature, provider, target-host, native-device and owner-signoff gaps remain. No acceptance status changes follow from this checkpoint.
+
+
 The 2026-10-25 scope audit corrects the current register to **28 accepted and
 26 open criteria (23 unverified, 3 blocked)**. `A1`, `MATRIX-NFR-1` and
 `MATRIX-CI` are reopened: local provider configuration does not establish live
