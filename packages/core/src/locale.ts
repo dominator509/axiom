@@ -99,10 +99,11 @@ export function pickFromAcceptLanguage(header: string | null | undefined): Suppo
       const [tag, ...params] = part.trim().split(';');
       let quality = 1;
       for (const param of params) {
-        const [key, value] = param.trim().split('=');
-        if (key?.toLowerCase() === 'q') {
-          const parsed = Number.parseFloat(value ?? '');
-          quality = Number.isFinite(parsed) ? parsed : 0;
+        const [key, value, ...extra] = param.trim().split('=');
+        if (key?.trim().toLowerCase() === 'q') {
+          // Invalid weights must not outrank a valid language preference.
+          const valid = extra.length === 0 && /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(value?.trim() ?? '');
+          quality = valid ? Number(value!.trim()) : 0;
         }
       }
       return { tag: tag.trim(), quality, index };
