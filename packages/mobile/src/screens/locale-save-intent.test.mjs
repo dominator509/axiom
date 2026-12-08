@@ -221,3 +221,45 @@ test('restored session is loaded before the initial locale request', async () =>
   resolveRestore({user:{id:'synthetic'}}); await restore; await Promise.resolve(); await Promise.resolve();
   assert.equal(reads, 1);
 });
+
+
+test('dashboard reload preserves the confirmed locale while a save is unresolved', async () => {
+  const start = source.indexOf('  const loadAll = useCallback(async () => {');
+  const end = source.indexOf('  }, [user.role, localeIntent, onLocaleChange]);', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(source.slice(start, end) + '  }, [user.role, localeIntent, onLocaleChange]);', { mode: 'strip' });
+  for (const timing of ['before-load', 'during-load']) {
+    const owner = createLocaleIntentOwner();
+    owner.confirmedSnapshot = { locale: 'en', userLocale: 'en' };
+    let state = { uiLocale: owner.confirmedSnapshot, loading: false, error: null }, shell = 'en', resolve;
+    const load = new Function('useCallback','localeIntent','setState','loadDashboard','user','dashboardLoadGeneration','onLocaleChange', code + '; return loadAll;')(
+      fn => fn, owner, fn => { state = fn(state); }, () => new Promise(r => { resolve = r; }), { role: 'owner' }, { current: 0 }, value => { shell = value; },
+    );
+    if (timing === 'before-load') beginLocaleIntent(owner, 'es', () => 'same-key');
+    const request = load();
+    if (timing === 'during-load') beginLocaleIntent(owner, 'es', () => 'same-key');
+    resolve({ uiLocale: { locale: 'ja', userLocale: 'ja' } });
+    await request;
+    assert.equal(state.uiLocale.locale, 'en', timing);
+    assert.equal(shell, 'en', timing);
+    assert.equal(owner.current.key, 'same-key', timing);
+  }
+});
+
+
+test('dashboard accepts a fresh locale when no save is pending', async () => {
+  const start = source.indexOf('  const loadAll = useCallback(async () => {');
+  const end = source.indexOf('  }, [user.role, localeIntent, onLocaleChange]);', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(source.slice(start, end) + '  }, [user.role, localeIntent, onLocaleChange]);', { mode: 'strip' });
+  const owner = createLocaleIntentOwner();
+  owner.confirmedSnapshot = { locale: 'en', userLocale: 'en' };
+  let state = { uiLocale: owner.confirmedSnapshot, loading: false, error: null }, shell = 'en';
+  const load = new Function('useCallback','localeIntent','setState','loadDashboard','user','dashboardLoadGeneration','onLocaleChange', code + '; return loadAll;')(
+    fn => fn, owner, fn => { state = fn(state); }, async () => ({ uiLocale: { locale: 'ja', userLocale: 'ja' } }), { role: 'owner' }, { current: 0 }, value => { shell = value; },
+  );
+  await load();
+  assert.equal(state.uiLocale.locale, 'ja');
+  assert.equal(shell, 'ja');
+  assert.equal(owner.confirmedSnapshot.locale, 'ja');
+});
