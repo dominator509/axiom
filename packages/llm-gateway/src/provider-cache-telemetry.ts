@@ -38,13 +38,13 @@ function count(value: unknown): number | undefined {
 export function normalizeProviderCacheUsage(
   input: ProviderCacheUsageInput,
 ): ProviderCacheUsage | undefined {
-  if (input.cachedPromptTokens === undefined && input.cacheCreationPromptTokens === undefined) {
+  // A write counter alone cannot establish the provider's cache-read count.
+  if (input.cachedPromptTokens === undefined) {
     return undefined;
   }
 
   const promptTokens = count(input.promptTokens);
-  const cachedPromptTokens =
-    input.cachedPromptTokens === undefined ? 0 : count(input.cachedPromptTokens);
+  const cachedPromptTokens = count(input.cachedPromptTokens);
   const cacheCreationPromptTokens =
     input.cacheCreationPromptTokens === undefined ? 0 : count(input.cacheCreationPromptTokens);
 
