@@ -7,6 +7,7 @@ import {
 describe('provider cache telemetry', () => {
   it('leaves missing provider counters unobserved', () => {
     expect(normalizeProviderCacheUsage({ promptTokens: 100 })).toBeUndefined();
+    expect(normalizeProviderCacheUsage({ promptTokens: 100, cacheCreationPromptTokens: 20 })).toBeUndefined();
   });
 
   it('preserves an explicitly reported zero as a measured miss', () => {
@@ -36,7 +37,7 @@ describe('provider cache telemetry', () => {
       cachedPromptTokens: 990,
       cacheCreationPromptTokens: 0,
     });
-    telemetry.record('provider-a', undefined);
+    telemetry.record('provider-a', normalizeProviderCacheUsage({ promptTokens: 10, cacheCreationPromptTokens: 5 }));
     telemetry.record('provider-b', {
       promptTokens: 100,
       cachedPromptTokens: 50,
@@ -74,7 +75,7 @@ describe('provider cache telemetry', () => {
 
   it('returns a null ratio before any token denominators are observed', () => {
     const telemetry = new ProviderCacheTelemetry();
-    telemetry.record('provider-a', undefined);
+    telemetry.record('provider-a', normalizeProviderCacheUsage({ promptTokens: 10, cacheCreationPromptTokens: 5 }));
     expect(telemetry.snapshot()).toMatchObject({
       observedResponses: 0,
       unobservedResponses: 1,

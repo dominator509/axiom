@@ -54,15 +54,15 @@ describe('Venice provider cache counters', () => {
   });
 
   it.each([
-    [{ cache_creation_input_tokens: 100 }, { promptTokens: 200, cachedPromptTokens: 0, cacheCreationPromptTokens: 100 }],
+    [{ cache_creation_input_tokens: 100 }, undefined],
     [{ cached_tokens: 100, cache_creation_input_tokens: 50 }, { promptTokens: 200, cachedPromptTokens: 100, cacheCreationPromptTokens: 50 }],
     [{ cached_tokens: 100, cache_creation_input_tokens: 101 }, undefined],
     [{ cached_tokens: 100, cache_creation_input_tokens: null }, undefined],
     [{ cached_tokens: 100, cache_creation_input_tokens: '50' }, undefined],
     [{ cached_tokens: 100, cache_creation_input_tokens: -1 }, undefined],
     [{ cached_tokens: 100, cache_creation_input_tokens: 50, created_cache_tokens: 51 }, undefined],
-    [{ cache_creation_input_tokens: 50, created_cache_tokens: 50 }, { promptTokens: 200, cachedPromptTokens: 0, cacheCreationPromptTokens: 50 }],
-  ])('normalizes documented cache writes without hiding invalid counters: %j', (details, expectedUsage) => {
+    [{ cache_creation_input_tokens: 50, created_cache_tokens: 50 }, undefined],
+  ])('requires reported cache reads and rejects invalid cache-write counters: %j', (details, expectedUsage) => {
     expect(normalizeVeniceCacheUsage({ prompt_tokens: 200, prompt_tokens_details: details })).toEqual(expectedUsage);
   });
 
