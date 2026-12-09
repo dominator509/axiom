@@ -1,28 +1,21 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CATALOGS, LocaleCatalog } from '@axiom/core';
-import type { CrashReport, DigestCard } from '../api/endpoints';
+import { getDigests, type CrashReport, type DigestCard } from '../api/endpoints';
 
 // Only the data layer is stubbed; the Relay surface under test is the real
 // mounted component.
 vi.mock('../api/endpoints', () => ({
-  getDigests: async () => ({ data: [] }),
+  getDigests: vi.fn(async () => ({ data: [] })),
   getCrashReports: async () => ({ data: [] }),
-  getUiLocale: async () => ({
-    locale: 'en',
-    source: 'user',
-    userLocale: 'en',
-    orgLocale: null,
-    supportedLocales: ['en', 'es', 'ja', 'it', 'pt-BR', 'de'],
-    canSetOrg: false,
-  }),
+  getUiLocale: async () => { throw new Error('locale endpoint unavailable'); },
   getOrgSettings: async () => null,
   patchViralSharing: async () => ({}),
   patchUiLocale: async () => ({}),
   generateDigest: async () => ({ jobId: 'job-1' }),
 }));
 
-import RelayScreen, { RelayView } from './RelayScreen';
+import RelayScreen, { RelayView, loadRelayData } from './RelayScreen';
 
 const catalog = new LocaleCatalog(CATALOGS);
 const noop = () => {};
@@ -71,9 +64,24 @@ beforeEach(() => {
 
 it('mounts the default Relay screen component', () => {
   // The real default export mounts inside a React renderer; it starts in the
-  // loading state before its effect resolves the locale and data.
-  const html = renderToStaticMarkup(<RelayScreen />);
+  // loading state before its data-loading effect runs.
+  const html = renderToStaticMarkup(<RelayScreen locale="en" />);
   expect(html).toContain(catalog.t('en', 'mobile.relayLoading'));
+});
+
+it('loads Relay data without depending on the locale endpoint', async () => {
+  await expect(loadRelayData()).resolves.toEqual({ digests: [], crashReports: [] });
+});
+
+it('propagates a real Relay data failure', async () => {
+  vi.mocked(getDigests).mockRejectedValueOnce(new Error('digest unavailable'));
+  await expect(loadRelayData()).rejects.toThrow('digest unavailable');
+});
+
+it('uses the session language immediately when Relay mounts', () => {
+  const html = renderToStaticMarkup(<RelayScreen locale="es" />);
+  expect(html).toContain(catalog.t('es', 'mobile.relayLoading'));
+  expect(html).not.toContain(catalog.t('en', 'mobile.relayLoading'));
 });
 
 it('renders the Relay surface in the persisted Spanish locale', () => {

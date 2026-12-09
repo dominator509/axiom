@@ -111,7 +111,7 @@ function AppContent() {
         ) : tab === 'consent' ? (
           <ConsentScreen user={user} />
         ) : (
-          <RelayScreen />
+          <RelayScreen locale={locale} />
         )}
       </View>
       <View style={styles.tabBar} accessibilityRole="tablist">
