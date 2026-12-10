@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 
-import { getCrashReports, getDigests, getUiLocale, type CrashReport, type DigestCard } from '../api/endpoints';
+import { getCrashReports, getDigests, type CrashReport, type DigestCard } from '../api/endpoints';
 import { CATALOGS, LocaleCatalog, formatDate, formatNumber, type SupportedLocale } from '@axiom/core';
 import { palette, surfaceShadow } from '../theme';
 
@@ -19,8 +19,6 @@ interface RelayScreenState {
   refreshing: boolean;
   error: string | null;
 }
-
-const FALLBACK_LOCALE: SupportedLocale = 'en';
 
 /** The product contract renders timestamps in UTC; the calendar format follows
  * the selected interface locale. */
@@ -156,10 +154,14 @@ export function RelayView({
 
 /**
  * Relay: digest cards and crash incidents pushed through the relay channel.
- * Resolves the persisted interface locale, then renders the Relay surface.
+ * Uses the session's confirmed interface locale for the Relay surface.
  */
-export default function RelayScreen() {
-  const [uiLocale, setUiLocale] = useState<SupportedLocale | null>(null);
+export async function loadRelayData() {
+  const [digests, crashReports] = await Promise.all([getDigests(), getCrashReports()]);
+  return { digests: digests.data, crashReports: crashReports.data };
+}
+
+export default function RelayScreen({ locale }: { locale: SupportedLocale }) {
   const [state, setState] = useState<RelayScreenState>({
     digests: [],
     crashReports: [],
@@ -171,16 +173,11 @@ export default function RelayScreen() {
   const load = useCallback(async (refreshing = false) => {
     if (!refreshing) setState((prev) => ({ ...prev, loading: true, error: null }));
     try {
-      const [digests, crashReports, localeSnapshot] = await Promise.all([
-        getDigests(),
-        getCrashReports(),
-        getUiLocale(),
-      ]);
-      setUiLocale(localeSnapshot.locale);
+      const { digests, crashReports } = await loadRelayData();
       setState((prev) => ({
         ...prev,
-        digests: digests.data,
-        crashReports: crashReports.data,
+        digests,
+        crashReports,
         loading: false,
         refreshing: false,
         error: null,
@@ -201,7 +198,7 @@ export default function RelayScreen() {
 
   return (
     <RelayView
-      locale={uiLocale ?? FALLBACK_LOCALE}
+      locale={locale}
       digests={state.digests}
       crashReports={state.crashReports}
       loading={state.loading}
