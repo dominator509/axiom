@@ -694,6 +694,7 @@ jobs:
           DATABASE_URL: postgresql://axiom_app:axiom_app@localhost:5432/axiom_test
           TEST_DATABASE_URL: postgresql://axiom_app:axiom_app@localhost:5432/axiom_test
           TESTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          AXIOM_RETRIEVAL_PERFORMANCE: enabled
         run: pnpm --filter @axiom/worker exec vitest run src/viral-retrieval.integration.test.ts
 
       - name: Rust cargo check
@@ -857,6 +858,7 @@ jobs:
       - name: Smoke-test deployment containers
         if: matrix.task == 'container'
         env:
+          TESTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           POSTGRES_CONTAINER_ID: ${{ job.services.postgres.id }}
           ROLLBACK_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |

@@ -28,7 +28,7 @@ assert.ok(!waitForToS || tenantFixture, 'Worker handoff probe requires the dispo
 let fixtureDatabase;
 if (tenantFixture) {
   assert.equal(process.env.CI, 'true', 'Tenant fixture requires explicit CI mode');
-  const testedSha = process.env.GITHUB_SHA;
+  const testedSha = process.env.TESTED_SHA ?? process.env.GITHUB_SHA;
   if (testedSha) {
     assert.match(testedSha, /^[a-f0-9]{40}$/i, 'CI source SHA must be a full commit hash');
     const checkout = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', timeout: 5_000 });
@@ -848,7 +848,7 @@ SELECT (SELECT count(*) FROM job WHERE id IN (:'fixture_job_a'::uuid, :'fixture_
     body: JSON.stringify({
       eventId,
       service: 'deployment-smoke',
-      release: process.env.GITHUB_SHA ?? 'local-smoke',
+      release: process.env.TESTED_SHA ?? process.env.GITHUB_SHA ?? 'local-smoke',
       environment: 'ci',
       message: crashMessage,
       stacktrace: [{ frame: 0, function: 'deploymentFaultControl' }],
