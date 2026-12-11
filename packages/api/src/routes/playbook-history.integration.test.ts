@@ -12,9 +12,10 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 const scoped = <T>(operation: (tx: Transaction) => Promise<T>) => db.transaction(async tx => {
   await tx.execute(sql`SELECT set_config('app.current_org_id', ${orgId}, true)`); return operation(tx);
 });
-function app(org = orgId) {
+function app(org = orgId, role: AppBindings['Variables']['role'] = 'owner') {
   const route = new Hono<AppBindings>();
-  route.use('*', async (c, next) => { c.set('orgId', org); await next(); });
+  // Production requireAuth supplies the server-owned role before these routes.
+  route.use('*', async (c, next) => { c.set('orgId', org); c.set('userId', 'fixture-owner'); c.set('role', role); await next(); });
   route.route('/', playbookGuidelinesRouter); return route;
 }
 const path = `/models/${modelId}/playbook-guidelines`;
@@ -56,5 +57,12 @@ describe.skipIf(!url)('playbook history in PostgreSQL', () => {
   });
   it('denies application-role history overwrite', async () => {
     await expect(scoped(tx => tx.execute(sql`UPDATE playbook_guideline_revision SET upsell_strategy='tampered' WHERE model_id=${modelId}`))).rejects.toThrow();
+  });
+  it('keeps current guidelines and history hidden without a workspace role', async () => {
+    for (const query of ['', '?history=true&platform=instagram']) {
+      const response = await app(orgId, null).request(`${path}${query}`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ data: [] });
+    }
   });
 });

@@ -36,6 +36,7 @@ function appWithOrg(orgId: string | null) {
   app.use('*', async (c, next) => {
     if (orgId) c.set('orgId', orgId);
     c.set('userId', 'user-1');
+    c.set('role', 'owner');
     await next();
   });
   app.route('/', playbookRouter);

@@ -13,7 +13,7 @@ const modelId = '22222222-2222-4222-8222-222222222222';
 function app(auth = true, bounded = true) {
   const app = new Hono<AppBindings>();
   app.use('*', async (c, next) => {
-    if (auth) { c.set('orgId', '11111111-1111-4111-8111-111111111111'); c.set('userId', 'operator'); }
+    if (auth) { c.set('orgId', '11111111-1111-4111-8111-111111111111'); c.set('userId', 'operator'); c.set('role', 'operator'); }
     // Unit fixture for the assembled app's separately tested body boundary.
     if (bounded) await c.req.arrayBuffer();
     await next();

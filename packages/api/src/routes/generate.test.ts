@@ -89,6 +89,7 @@ function appWithOrg(orgId: string | null, userId = 'user-1') {
   app.use('*', async (c, next) => {
     if (orgId) c.set('orgId', orgId);
     c.set('userId', userId);
+    c.set('role', 'owner');
     await next();
   });
   app.route('/', generateRouter);

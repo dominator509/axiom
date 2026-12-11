@@ -15,6 +15,7 @@ function appWithOrg(orgId: string | null, userId?: string) {
   app.use('*', async (c, next) => {
     if (orgId) {
       c.set('orgId', orgId);
+      c.set('role', 'owner');
       if (userId) c.set('userId', userId);
     }
     await next();
