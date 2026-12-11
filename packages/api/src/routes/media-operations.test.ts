@@ -9,7 +9,7 @@ import { mediaOperationsRouter } from './media-operations.js';
 const id = '11111111-1111-4111-8111-111111111111';
 function request(body: unknown) {
   const app = new Hono<AppBindings>();
-  app.use('*', async (c, next) => { c.set('orgId', id); await next(); });
+  app.use('*', async (c, next) => { c.set('orgId', id); c.set('userId', 'fixture-owner'); c.set('role', 'owner'); await next(); });
   app.route('/', mediaOperationsRouter);
   return app.request(`/models/${id}/media-operations?assetId=${id}`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
@@ -19,7 +19,7 @@ beforeEach(() => { vi.clearAllMocks(); mockState.results = []; mockState.result 
 it('includes the verified output identity in operation history', async () => {
   mockState.results = [[], [{ operation: { id, state: 'completed' }, outputAssetId: id }]];
   const app = new Hono<AppBindings>();
-  app.use('*', async (c, next) => { c.set('orgId', id); await next(); });
+  app.use('*', async (c, next) => { c.set('orgId', id); c.set('userId', 'fixture-owner'); c.set('role', 'owner'); await next(); });
   app.route('/', mediaOperationsRouter);
   const response = await app.request(`/models/${id}/media-operations`);
   expect(response.status).toBe(200);
