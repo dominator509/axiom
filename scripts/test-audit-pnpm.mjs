@@ -130,8 +130,39 @@ try {
     assert.match(result.stderr, /pnpm-audit: fail - GHSA-/);
   }
 
+  // Registry error envelopes and malformed output must fail closed; a silent
+  // empty classification is not a pass.
+  const runRaw = (content) => {
+    const file = join(root, 'audit.json');
+    writeFileSync(file, content);
+    const env = { ...process.env };
+    const searchPath = process.env.PATH || process.env.Path;
+    for (const key of Object.keys(env)) if (key.toLowerCase() === 'path') delete env[key];
+    return spawnSync(process.execPath, [join(root, 'scripts/audit-pnpm.mjs')], {
+      cwd: root,
+      encoding: 'utf8',
+      env: {
+        ...env,
+        PATH: `${join(root, 'bin')}${delimiter}${searchPath}`,
+        AUDIT_FIXTURE: file,
+        AUDIT_PATCH_FAILURE: '0',
+        AUDIT_ZOD_FAILURE: '0',
+      },
+    });
+  };
+  const errorEnvelope = runRaw(JSON.stringify({ error: { code: 'ECONNREFUSED', message: 'request failed' } }));
+  assert.equal(errorEnvelope.status, 1, 'registry error envelopes must fail closed');
+  assert.match(errorEnvelope.stderr, /audit report incomplete or errored/);
+  const missingAdvisories = runRaw('{}');
+  assert.equal(missingAdvisories.status, 1, 'reports without the advisories object must fail closed');
+  assert.match(missingAdvisories.stderr, /audit report incomplete or errored/);
+  const malformed = runRaw('this is not json');
+  assert.equal(malformed.status, 1, 'malformed audit output must fail closed');
+  assert.match(malformed.stderr, /audit did not return valid JSON/);
+  assert.match(malformed.stderr, /stdout sample/);
+
   console.log(
-    'pnpm-audit: classification regressions 16 passed, 0 failed, 0 skipped (including failed patch verification, exact Zod versions and unknown high/critical findings)',
+    'pnpm-audit: classification regressions 19 passed, 0 failed, 0 skipped (including failed patch verification, exact Zod versions, unknown high/critical findings, and fail-closed registry/malformed output)',
   );
 } finally {
   assert.equal(dirname(realpathSync(root)), realpathSync(tmpdir()));
