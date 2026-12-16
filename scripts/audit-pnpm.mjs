@@ -62,7 +62,7 @@ console.log(zodPatch.stdout.trim());
 const command = process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
 const args =
   process.platform === 'win32' ? ['/d', '/s', '/c', 'pnpm audit --json'] : ['audit', '--json'];
-const result = spawnSync(command, args, { encoding: 'utf8' });
+const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
 let report;
 try {
