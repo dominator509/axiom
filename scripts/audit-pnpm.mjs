@@ -62,14 +62,26 @@ console.log(zodPatch.stdout.trim());
 const command = process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
 const args =
   process.platform === 'win32' ? ['/d', '/s', '/c', 'pnpm audit --json'] : ['audit', '--json'];
-const result = spawnSync(command, args, { encoding: 'utf8' });
+const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
 let report;
 try {
   report = JSON.parse(result.stdout);
 } catch {
   console.error('pnpm-audit: fail - audit did not return valid JSON');
+  const sample = (result.stdout ?? '').slice(0, 400).trim();
+  if (sample) console.error(`pnpm-audit: stdout sample: ${sample}`);
   if (result.stderr.trim()) console.error(result.stderr.trim());
+  process.exit(1);
+}
+// Fail closed when the registry answered with an error envelope or a shape
+// this gate cannot audit; a silent empty classification is not a pass.
+if (report === null || typeof report !== 'object' || report.error
+  || typeof report.advisories !== 'object' || report.advisories === null || Array.isArray(report.advisories)) {
+  const detail = report && report.error
+    ? `${report.error.code ?? 'unknown'}: ${String(report.error.message ?? 'no message').slice(0, 200)}`
+    : 'audit report lacks the advisories object';
+  console.error(`pnpm-audit: fail - audit report incomplete or errored (${detail})`);
   process.exit(1);
 }
 

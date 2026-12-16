@@ -62,7 +62,7 @@ try {
   receipt.tenantTables = tenantTableNames;
   const query = rlsCatalogSql.replace('$1', `'${JSON.stringify(tenantTableNames)}'`);
   const rows = (setup = '', role = 'axiom_app') => JSON.parse(sql(
-    `BEGIN; ${setup}\n${setup ? 'SET LOCAL ROLE axiom_app;' : ''}\nSELECT coalesce(json_agg(r), '[]'::json) FROM (${query}) r;\nROLLBACK;`, role));
+    `BEGIN; ${setup}\n${setup ? 'SET LOCAL ROLE axiom_app;' : ''}\nSET LOCAL search_path = pg_catalog;\nSELECT coalesce(json_agg(r), '[]'::json) FROM (${query}) r;\nROLLBACK;`, role));
   const password = randomBytes(32).toString('hex');
   docker(['create', '--name', name, '--network', 'none', '--label', `${label}=${id}`,
     '--env', 'POSTGRES_USER=axiom', '--env', 'POSTGRES_DB=axiom_test', '--env', 'POSTGRES_PASSWORD', image],
@@ -125,6 +125,20 @@ try {
     ['superuser runtime', 'ALTER ROLE axiom_app SUPERUSER;'],
     ['BYPASSRLS runtime', 'ALTER ROLE axiom_app BYPASSRLS;'],
     ['membership in elevated role', 'CREATE ROLE rehearsal_bypass BYPASSRLS; GRANT rehearsal_bypass TO axiom_app;'],
+    ['locale self-write policy dropped', `DROP POLICY ui_locale_preference_user_self_write ON ui_locale_preference;`],
+    ['locale self-write policy renamed', `ALTER POLICY ui_locale_preference_user_self_write ON ui_locale_preference RENAME TO locale_probe_renamed;`],
+    ['locale policy name only on another relation', `DROP POLICY ui_locale_preference_user_self_write ON ui_locale_preference; CREATE POLICY ui_locale_preference_user_self_write ON model_profile AS RESTRICTIVE FOR INSERT WITH CHECK (true);`],
+    ['locale self-write policy made permissive', `DROP POLICY ui_locale_preference_user_self_write ON ui_locale_preference; CREATE POLICY ui_locale_preference_user_self_write ON ui_locale_preference AS PERMISSIVE FOR INSERT WITH CHECK (scope = 'org' OR (scope = 'user' AND user_id = current_setting('app.current_user_id', true)));`],
+    ['locale self-write policy wrong command', `DROP POLICY ui_locale_preference_user_self_write ON ui_locale_preference; CREATE POLICY ui_locale_preference_user_self_write ON ui_locale_preference AS RESTRICTIVE FOR UPDATE USING (scope = 'org' OR (scope = 'user' AND user_id = current_setting('app.current_user_id', true)));`],
+    ['locale self-write policy granted only to unrelated role', `ALTER POLICY ui_locale_preference_user_self_write ON ui_locale_preference TO axiom_migrator;`],
+    ['locale self-write policy gains USING qualification (widened to ALL commands; INSERT policies cannot carry a USING qual)', `DROP POLICY ui_locale_preference_user_self_write ON ui_locale_preference; CREATE POLICY ui_locale_preference_user_self_write ON ui_locale_preference AS RESTRICTIVE FOR ALL USING (true) WITH CHECK (scope = 'org' OR (scope = 'user' AND user_id = current_setting('app.current_user_id', true)));`],
+    ['locale predicate replaced with true', `ALTER POLICY ui_locale_preference_user_self_write ON ui_locale_preference WITH CHECK (true);`],
+    ['locale predicate replaced with false', `ALTER POLICY ui_locale_preference_user_self_write ON ui_locale_preference WITH CHECK (false);`],
+    ['locale predicate missing self comparison', `ALTER POLICY ui_locale_preference_user_self_write ON ui_locale_preference WITH CHECK (scope = 'org' OR scope = 'user');`],
+    ['locale predicate changed setting name', `ALTER POLICY ui_locale_preference_user_self_write ON ui_locale_preference WITH CHECK (scope = 'org' OR (scope = 'user' AND user_id = current_setting('app.current_org_id', true)));`],
+    ['locale predicate changed missing-ok argument', `ALTER POLICY ui_locale_preference_user_self_write ON ui_locale_preference WITH CHECK (scope = 'org' OR (scope = 'user' AND user_id = current_setting('app.current_user_id', false)));`],
+    ['locale predicate extra OR branch', `ALTER POLICY ui_locale_preference_user_self_write ON ui_locale_preference WITH CHECK (scope = 'org' OR (scope = 'user' AND user_id = current_setting('app.current_user_id', true)) OR true);`],
+    ['locale predicate user-defined lookalike function', `CREATE OR REPLACE FUNCTION public.current_setting(text, boolean) RETURNS text LANGUAGE sql IMMUTABLE AS $$ SELECT NULL::text $$; ALTER POLICY ui_locale_preference_user_self_write ON ui_locale_preference WITH CHECK (scope = 'org' OR (scope = 'user' AND user_id = public.current_setting('app.current_user_id', true)));`],
   ]) {
     check(`reject ${fault}`, () => {
       assertRlsCatalog(rows());
@@ -132,6 +146,16 @@ try {
       assertRlsCatalog(rows());
     });
   }
+  // Equivalent stored representations of the 0077 predicate must be accepted:
+  // operand/branch order, redundant parentheses and recognized text casts.
+  for (const [variant, setup] of [
+    ['reordered branches and operands', `ALTER POLICY ui_locale_preference_user_self_write ON ui_locale_preference WITH CHECK ((user_id = current_setting('app.current_user_id', true) AND (scope = 'user')) OR ('org' = scope));`],
+    ['explicit text casts and extra parentheses', `ALTER POLICY ui_locale_preference_user_self_write ON ui_locale_preference WITH CHECK (((scope = 'org'::text)) OR (((scope = 'user'::text) AND (user_id = current_setting('app.current_user_id'::text, true)))));`],
+  ]) check(`accept equivalent locale predicate representation: ${variant}`, () => {
+    assertRlsCatalog(rows());
+    assertRlsCatalog(rows(setup, 'axiom'));
+    assertRlsCatalog(rows());
+  });
   // Original migrated policies must still be intact after every rollback.
   check('catalog restored after fault probes', () => assertRlsCatalog(rows()));
 
