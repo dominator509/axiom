@@ -1,15 +1,16 @@
 import type { Metadata } from 'next';
-import { headers } from 'next/headers';
 import LoginForm from '@/components/LoginForm';
 import LocaleProvider from '@/components/LocaleProvider';
 import BrandMark, { BrandWordmark } from '@/components/BrandMark';
-import { CATALOGS, LocaleCatalog, resolveLocale } from '@axiom/core';
+import { CATALOGS, LocaleCatalog } from '@axiom/core';
 import { getPublicBrand } from '@/lib/brand';
 import { brandCopy } from '@/lib/brand-copy';
+import { getRequestLocale } from '@/lib/request-locale';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const brand = await getPublicBrand();
-  return { title: { absolute: 'Sign in · ' + brand.name } };
+  const [brand, locale] = await Promise.all([getPublicBrand(), getRequestLocale()]);
+  const t = brandCopy(new LocaleCatalog(CATALOGS), locale, brand);
+  return { title: { absolute: t('auth.signIn') + ' · ' + brand.name } };
 }
 
 export default async function LoginPage({ searchParams }: {
@@ -21,8 +22,7 @@ export default async function LoginPage({ searchParams }: {
   const affiliateRef = typeof rawReferral === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(rawReferral)
     ? rawReferral
     : undefined;
-  const requestHeaders = await headers();
-  const locale = resolveLocale({ acceptLanguage: requestHeaders.get('accept-language') }).locale;
+  const locale = await getRequestLocale();
   const copy = new LocaleCatalog(CATALOGS);
   const t = brandCopy(copy, locale, brand);
 
