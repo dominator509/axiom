@@ -332,9 +332,9 @@ export default function DashboardScreen({ user, onSignOut, onLocaleChange, local
       if (!finishLocaleIntent(localeIntent, intent, true, updated)) return;
       onLocaleChange?.(updated.locale);
       setState((prev) => ({ ...prev, uiLocale: updated, savingLocale: false, pendingLocale: null, actionMessage: localeCatalog.t(updated.locale, 'mobile.languageSaved', { locale: updated.locale }) }));
-    } catch (err) {
+    } catch {
       if (!finishLocaleIntent(localeIntent, intent, false)) return;
-      setState((prev) => ({ ...prev, savingLocale: false, pendingLocale: intent.locale, error: err instanceof Error ? err.message : String(err) }));
+      setState((prev) => ({ ...prev, savingLocale: false, pendingLocale: intent.locale, error: localeCatalog.t(prev.uiLocale?.locale ?? 'en', 'settings.localeSaveUnconfirmed') }));
     }
   }
 

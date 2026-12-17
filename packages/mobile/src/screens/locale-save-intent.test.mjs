@@ -16,7 +16,7 @@ function fixture(patch, ref = { current: null }) {
   const updates = [];
   const setState = update => Object.assign(state, update(state));
   const fn = new Function('localeIntent','beginLocaleIntent','finishLocaleIntent','createIdempotencyKey','setState','patchUiLocale','onLocaleChange','localeCatalog', handlerSource + '; return handleSaveLocale;')(
-    ref, beginLocaleIntent, finishLocaleIntent, () => 'key-' + ++keys, setState, patch, locale => updates.push(locale), {t: () => 'saved'},
+    ref, beginLocaleIntent, finishLocaleIntent, () => 'key-' + ++keys, setState, patch, locale => updates.push(locale), {t: (locale, key) => `${locale}:${key}`},
   );
   return { state, ref, updates, save: fn };
 }
@@ -29,7 +29,7 @@ test('lost response locks other choices and retry confirms the same intent', asy
     return { locale, userLocale: locale };
   });
   await app.save('es');
-  assert.equal(app.state.pendingLocale, 'es'); assert.match(app.state.error, /response lost/);
+  assert.equal(app.state.pendingLocale, 'es'); assert.equal(app.state.error, 'en:settings.localeSaveUnconfirmed');
   assert.equal(localeChoiceDisabled(false, app.state.pendingLocale, 'ja'), true);
   assert.equal(localeChoiceDisabled(false, app.state.pendingLocale, 'es'), false);
   await app.save('ja'); assert.equal(calls.length, 1);
@@ -52,12 +52,22 @@ test('in-flight duplicate and changed selections cannot create competing request
 test('an unconfirmed response remains locked and stale completions are ignored', async () => {
   const app = fixture(async () => ({ locale: 'ja', userLocale: 'ja' }));
   await app.save('es'); assert.equal(app.state.pendingLocale, 'es');
-  assert.match(app.state.error, /unconfirmed/);
+  assert.equal(app.state.error, 'en:settings.localeSaveUnconfirmed');
   const ref = { current: null }, stale = beginLocaleIntent(ref, 'es', () => 'old');
   ref.current = null;
   const current = beginLocaleIntent(ref, 'ja', () => 'new');
   assert.equal(finishLocaleIntent(ref, stale, true), false); assert.equal(ref.current, current);
   assert.equal(finishLocaleIntent(ref, current, true), true); assert.equal(ref.current, null);
+});
+
+test('save failures use the confirmed interface locale and never expose technical details', async () => {
+  for (const error of [new Error('private diagnostic'), 'private diagnostic', null]) {
+    const app = fixture(async () => { throw error; });
+    app.state.uiLocale = { locale: 'ja', userLocale: 'ja' };
+    await app.save('es');
+    assert.equal(app.state.error, 'ja:settings.localeSaveUnconfirmed');
+    assert.equal(app.state.pendingLocale, 'es');
+  }
 });
 
 test('shared owner preserves unresolved intent across unmount and remount', async () => {
