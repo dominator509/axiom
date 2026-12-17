@@ -11,6 +11,7 @@ import LocaleProvider from '@/components/LocaleProvider';
 import BrandMark, { BrandWordmark } from '@/components/BrandMark';
 import { getPublicBrand } from '@/lib/brand';
 import { brandCopy } from '@/lib/brand-copy';
+import { getRequestLocale } from '@/lib/request-locale';
 
 export async function generateMetadata(): Promise<Metadata> {
   const brand = await getPublicBrand();
@@ -33,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const session = await getSession();
   const email = session?.user?.email ?? 'operator';
   const role = session?.user?.role;
-  let uiLocale = 'en';
+  let uiLocale: string = session ? 'en' : await getRequestLocale();
   if (session?.user?.orgId) {
     try { uiLocale = (await api.uiLocale.get()).data.locale; } catch { /* keep the safe fallback */ }
   }

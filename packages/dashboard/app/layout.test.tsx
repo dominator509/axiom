@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { resolveTitle } from 'next/dist/lib/metadata/resolvers/resolve-title';
 
-vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [] }), headers: async () => new Headers() }));
+const { requestHeaders } = vi.hoisted(() => ({ requestHeaders: vi.fn<() => Promise<Headers>>() }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ getAll: () => [] }), headers: requestHeaders }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -11,7 +12,11 @@ vi.mock('next/navigation', () => ({
 import RootLayout, { generateMetadata } from './layout';
 import LoginPage, { generateMetadata as generateLoginMetadata } from './login/page';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  requestHeaders.mockReset().mockImplementation(async () => new Headers());
+});
+requestHeaders.mockImplementation(async () => new Headers());
 
 async function render(user: Record<string, unknown> | null, uiLocale = 'en') {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -76,6 +81,33 @@ describe('dashboard session presentation', () => {
       expect(html.includes('Checking workspace safety status')).toBe(role === 'owner');
     },
   );
+  it.each([
+    ['en-US', 'en', 'Enter your studio', 'Sign in'],
+    ['es-MX', 'es', 'Entra en tu estudio', 'Iniciar sesión'],
+    ['ja-JP', 'ja', 'スタジオに入る', 'サインイン'],
+    ['it-IT', 'it', 'Entra nel tuo studio', 'Accedi'],
+    ['pt', 'pt-BR', 'Entre no seu estúdio', 'Entrar'],
+    ['de-DE', 'de', 'Betritt dein Studio', 'Anmelden'],
+    ['fr-FR', 'en', 'Enter your studio', 'Sign in'],
+  ])('aligns signed-out language, login copy and metadata for %s', async (header, locale, heading, title) => {
+    requestHeaders.mockResolvedValue(new Headers({ 'accept-language': header }));
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => new Response(JSON.stringify(
+      String(input).includes('/api/v1/brand') ? { data: { name: 'Studio %s $& $$', tagline: null } } : null,
+    )));
+    const login = await LoginPage({});
+    const markup = renderToStaticMarkup(await RootLayout({ children: login }));
+    expect.soft(markup).toContain(`<html lang="${locale}">`);
+    expect.soft(markup).toContain(`<h2>${heading}</h2>`);
+    expect(resolveTitle((await generateLoginMetadata()).title, null).absolute).toBe(title + ' · Studio %s $& $$');
+  });
+
+  it('keeps the persisted authenticated workspace locale ahead of the browser header', async () => {
+    requestHeaders.mockResolvedValue(new Headers({ 'accept-language': 'ja-JP' }));
+    const html = await render({ id: 'user', email: 'member@example.invalid', orgId: 'org', role: 'operator' }, 'es');
+    expect(html).toContain('<html lang="es">');
+    expect(html).toContain('Espacio de trabajo');
+  });
+
   it('retains the anonymous authentication shell', async () => {
     const html = await render(null);
     expect(html).toContain('Workspace contents');
