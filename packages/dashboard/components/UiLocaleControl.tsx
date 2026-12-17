@@ -17,6 +17,13 @@ const LOCALE_LABELS: Record<SupportedLocale, string> = {
   de: 'Deutsch',
 };
 
+const LOCALE_SOURCE_KEYS: Record<UiLocaleSnapshot['source'], string> = {
+  user: 'settings.localeSource.user',
+  org: 'settings.localeSource.org',
+  'accept-language': 'settings.localeSource.acceptLanguage',
+  default: 'settings.localeSource.default',
+};
+
 export default function UiLocaleControl({ initial }: { initial: UiLocaleSnapshot }) {
   const router = useRouter();
   const { t, setLocale } = useLocale();
@@ -91,7 +98,7 @@ export default function UiLocaleControl({ initial }: { initial: UiLocaleSnapshot
           </select>
         </label>
       </fieldset>
-      <p className="subtle">{t('settings.currentResolution', { locale: LOCALE_LABELS[snapshot.locale], source: snapshot.source })}</p>
+      <p className="subtle">{t('settings.currentResolution', { locale: LOCALE_LABELS[snapshot.locale], source: t(LOCALE_SOURCE_KEYS[snapshot.source]) })}</p>
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       <button type="submit" disabled={busy}>{busy ? t('settings.saving') : pending ? t('settings.retrySameLanguage') : t('settings.saveLanguage')}</button>
