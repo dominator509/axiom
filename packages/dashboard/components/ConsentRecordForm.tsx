@@ -107,9 +107,14 @@ export default function ConsentRecordForm({ modelId }: { modelId: string }) {
         setError(t('consent.saveHttp', { status: response.status }));
         return;
       }
-      const body = await readDashboardJson<{ data?: { modelId?: string } }>(response);
-      if (body.data?.modelId && body.data.modelId !== modelId)
-        throw new Error('Unexpected consent record identity');
+      const body = await readDashboardJson<{
+        data?: { id?: unknown; modelId?: unknown; hasDocument?: unknown };
+      } | null>(response);
+      const receipt = body?.data;
+      if (!receipt || typeof receipt.id !== 'string' || !receipt.id.trim()
+        || receipt.modelId !== modelId || receipt.hasDocument !== true) {
+        throw new Error('Unconfirmed consent record save');
+      }
       intent.current = null;
       form.reset();
       setMessage(t('consent.saved'));
