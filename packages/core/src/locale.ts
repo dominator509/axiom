@@ -626,6 +626,7 @@ export const MESSAGE_KEYS = [
   'earnings.accountsLoadFailed',
   'earnings.accountUnavailable',
   'earnings.readFailed',
+  'earnings.observationUnconfirmed',
   'earnings.reloadChoices',
   'earnings.noConnectedTitle',
   'earnings.noConnectedDescription',
