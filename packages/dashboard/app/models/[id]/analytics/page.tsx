@@ -43,6 +43,19 @@ interface AnalyticsData {
   }>;
 }
 
+function prepareDailyTrend(rows: AnalyticsData['daily']) {
+  if (!Array.isArray(rows)) return null;
+  const verified: Array<AnalyticsData['daily'][number] & { date: Date }> = [];
+  for (const row of rows.slice(-14)) {
+    if (!row || typeof row.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.day)) return null;
+    const instant = `${row.day}T00:00:00.000Z`;
+    const date = new Date(instant);
+    if (!Number.isFinite(date.getTime()) || date.toISOString() !== instant) return null;
+    verified.push({ ...row, date });
+  }
+  return verified;
+}
+
 interface ViralData {
   patterns?: { groups: PerformancePattern[]; truncated: boolean; minimumSample: number };
   totalExemplars: number;
@@ -113,6 +126,8 @@ export default async function AnalyticsPage({ params }: { params: Promise<{ id: 
   } catch {
     playbookUnavailable = true;
   }
+
+  const dailyTrend = analytics ? prepareDailyTrend(analytics.daily) : null;
 
   return (
     <div className="page-stack">
@@ -187,9 +202,11 @@ export default async function AnalyticsPage({ params }: { params: Promise<{ id: 
               </table>
             )}
           </div>
-          {analytics.daily.length > 0 && (
+          {dailyTrend === null ? (
+            <div className="card" role="alert"><p>{t('analytics.dailyTrendUnverified')}</p></div>
+          ) : dailyTrend.length > 0 && (
             <div className="card">
-              <h3>{t('analytics.dailyTrend', { days: number.format(Math.min(analytics.daily.length, 14)) })}</h3>
+              <h3>{t('analytics.dailyTrend')}</h3>
               <table>
                 <thead>
                   <tr>
@@ -199,9 +216,9 @@ export default async function AnalyticsPage({ params }: { params: Promise<{ id: 
                   </tr>
                 </thead>
                 <tbody>
-                  {analytics.daily.slice(-14).map((d) => (
+                  {dailyTrend.map((d) => (
                     <tr key={d.day}>
-                      <td>{day.format(new Date(`${d.day}T00:00:00Z`))}</td>
+                      <td>{day.format(d.date)}</td>
                       <td>{number.format(d.views)}</td>
                       <td>{number.format(d.likes)}</td>
                     </tr>
