@@ -159,12 +159,13 @@ export default function CalendarBoard({ posts, year, month, view, weekStart, can
       {weekdays.map(day => <strong key={day} style={{ minWidth: 108, color: 'var(--muted)', fontSize: 12 }}>{day}</strong>)}
       {cells.map(cell => {
         const dayPosts = byDay.get(cell.key) ?? [];
+        const inView = view === 'week' || cell.inCurrentMonth;
         return <div
           key={cell.key}
           aria-label={t('calendar.dayAria', { label: cell.label })}
           onDragOver={event => { if (canEdit) event.preventDefault(); }}
           onDrop={event => { event.preventDefault(); void moveDraggedPost(cell.date); }}
-          style={{ minWidth: 108, minHeight: 128, padding: 8, border: `1px solid ${cell.inCurrentMonth ? 'var(--line)' : 'transparent'}`, borderRadius: 10, background: cell.inCurrentMonth ? 'var(--panel2)' : 'transparent', opacity: cell.inCurrentMonth ? 1 : .65 }}
+          style={{ minWidth: 108, minHeight: 128, padding: 8, border: `1px solid ${inView ? 'var(--line)' : 'transparent'}`, borderRadius: 10, background: inView ? 'var(--panel2)' : 'transparent', opacity: inView ? 1 : .65 }}
         >
           <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}><span className="mono" style={{ fontSize: 12 }}>{cell.label}</span>{dayPosts.length > 0 && <span className="badge mute">{formatCalendarCount(dayPosts.length, locale)}</span>}</div>
           <div className="stack" style={{ gap: 6 }}>
