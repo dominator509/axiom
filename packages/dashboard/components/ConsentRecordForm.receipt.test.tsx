@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
-  send: vi.fn(), refresh: vi.fn(), setMessage: vi.fn(), setBusy: vi.fn(), setError: vi.fn(),
+  send: vi.fn(), refresh: vi.fn(), setMessage: vi.fn(), setBusy: vi.fn(), setError: vi.fn(), setPending: vi.fn(),
   active: { current: false }, intent: { current: null as unknown }, stateSlot: 0,
   issueKey: vi.fn(() => 'one-retry-key'),
 }));
@@ -9,7 +9,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: state.refresh }
 vi.mock('./LocaleProvider', () => ({ useLocale: () => ({ t: (key: string) => key }) }));
 vi.mock('react', async original => ({
   ...await original<typeof import('react')>(),
-  useState: (initial: unknown) => [initial, [state.setBusy, state.setError, state.setMessage][state.stateSlot++]],
+  useState: (initial: unknown) => [initial, [state.setBusy, state.setError, state.setMessage, state.setPending][state.stateSlot++]],
   useRef: (initial: unknown) => initial === false ? state.active : state.intent,
 }));
 vi.mock('@/lib/mutation', () => ({ createIdempotencyKey: state.issueKey, mutationFetch: state.send }));
@@ -63,6 +63,7 @@ it.each([
   expect(state.refresh).not.toHaveBeenCalled();
   expect(state.setError).toHaveBeenLastCalledWith('consent.saveUnconfirmed');
   expect(state.setMessage).not.toHaveBeenCalledWith('consent.saved');
+  expect(state.setPending).toHaveBeenLastCalledWith(true);
   await submit();
   expect(state.send).toHaveBeenCalledTimes(2);
   expect(state.issueKey).toHaveBeenCalledOnce();
@@ -77,6 +78,7 @@ it.each([
   expect(decoded.get('subjectRef')).toBe('fixture-subject');
   expect(await (decoded.get('document') as File).text()).toBe('%PDF-1.7 fixture');
   expect(state.setMessage).toHaveBeenLastCalledWith('consent.saved');
+  expect(state.setPending).toHaveBeenLastCalledWith(false);
   expect(state.refresh).toHaveBeenCalledOnce();
 });
 
@@ -87,6 +89,7 @@ it.each([true, false])('reuses the save intent only for an in-progress conflict 
   const { form, submit } = mockForm();
   await submit();
   expect(state.setError).toHaveBeenLastCalledWith(pending ? 'consent.saveUnconfirmed' : 'consent.saveHttp');
+  expect(state.setPending).toHaveBeenLastCalledWith(pending);
   expect(form.reset).not.toHaveBeenCalled();
   await submit();
   expect(state.send.mock.calls[0]?.[2]).toEqual({ idempotencyKey: 'original-key' });

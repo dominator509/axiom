@@ -74,7 +74,8 @@ export default function ConsentRecordForm({ modelId }: { modelId: string }) {
   const { t } = useLocale();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [message, setMessage] = useState('');
+    [message, setMessage] = useState(''),
+    [pending, setPending] = useState(false);
   const active = useRef(false),
     intent = useRef<{ body: Blob; contentType: string; key: string } | null>(null);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -118,7 +119,7 @@ export default function ConsentRecordForm({ modelId }: { modelId: string }) {
           setError(t('consent.saveUnconfirmed'));
           return;
         }
-        if ([400, 401, 403, 404, 409, 422].includes(response.status)) intent.current = null;
+        if ([400, 401, 403, 404, 409, 413, 415, 422].includes(response.status)) intent.current = null;
         setError(t('consent.saveHttp', { status: response.status }));
         return;
       }
@@ -138,6 +139,7 @@ export default function ConsentRecordForm({ modelId }: { modelId: string }) {
       setError(t('consent.saveUnconfirmed'));
     } finally {
       active.current = false;
+      setPending(intent.current !== null);
       setBusy(false);
     }
   }
@@ -146,7 +148,7 @@ export default function ConsentRecordForm({ modelId }: { modelId: string }) {
       <summary>{t('consent.addMetadata')}</summary>
       <form className="stack" aria-label={t('consent.addMetadata')} onSubmit={submit}>
         <p className="subtle">{t('consent.formDescription')}</p>
-        <fieldset className="stack" disabled={busy} style={{ border: 0, padding: 0, minWidth: 0 }}>
+        <fieldset className="stack" disabled={busy || pending} style={{ border: 0, padding: 0, minWidth: 0 }}>
           <label>
             {t('consent.platform')}
             <input
