@@ -43,6 +43,7 @@ afterEach(() => {
   state.active.current = false;
   state.intent.current = null;
   state.send.mockReset();
+  state.issueKey.mockReset().mockReturnValue('one-retry-key');
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -68,7 +69,31 @@ it.each([
   expect(state.send.mock.calls[0]?.[2]).toEqual({ idempotencyKey: 'one-retry-key' });
   expect(state.send.mock.calls[1]?.[2]).toEqual({ idempotencyKey: 'one-retry-key' });
   expect(state.send.mock.calls[0]?.[1].body).toBe(state.send.mock.calls[1]?.[1].body);
+  const wire = state.send.mock.calls[0]?.[1];
+  expect(wire.body).toBeInstanceOf(Blob);
+  expect(wire.headers).toEqual(state.send.mock.calls[1]?.[1].headers);
+  expect(wire.headers['Content-Type']).toMatch(/^multipart\/form-data; boundary=/);
+  const decoded = await new Response(wire.body, { headers: wire.headers }).formData();
+  expect(decoded.get('subjectRef')).toBe('fixture-subject');
+  expect(await (decoded.get('document') as File).text()).toBe('%PDF-1.7 fixture');
   expect(state.setMessage).toHaveBeenLastCalledWith('consent.saved');
-  expect(form.reset).toHaveBeenCalledOnce();
+  expect(state.refresh).toHaveBeenCalledOnce();
+});
+
+it.each([true, false])('reuses the save intent only for an in-progress conflict (pending: %s)', async (pending) => {
+  state.issueKey.mockReturnValueOnce('original-key').mockReturnValueOnce('next-key');
+  const first = new Response('{}', { status: 409, headers: pending ? { 'Retry-After': '2' } : {} });
+  state.send.mockResolvedValueOnce(first).mockResolvedValueOnce(reply({ data: receipt }));
+  const { form, submit } = mockForm();
+  await submit();
+  expect(state.setError).toHaveBeenLastCalledWith(pending ? 'consent.saveUnconfirmed' : 'consent.saveHttp');
+  expect(form.reset).not.toHaveBeenCalled();
+  await submit();
+  expect(state.send.mock.calls[0]?.[2]).toEqual({ idempotencyKey: 'original-key' });
+  expect(state.send.mock.calls[1]?.[2]).toEqual({ idempotencyKey: pending ? 'original-key' : 'next-key' });
+  const firstBody = state.send.mock.calls[0]?.[1].body;
+  const nextBody = state.send.mock.calls[1]?.[1].body;
+  if (pending) expect(nextBody).toBe(firstBody);
+  else expect(nextBody).not.toBe(firstBody);
   expect(state.refresh).toHaveBeenCalledOnce();
 });

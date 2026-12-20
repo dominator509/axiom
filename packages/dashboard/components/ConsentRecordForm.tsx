@@ -76,33 +76,48 @@ export default function ConsentRecordForm({ modelId }: { modelId: string }) {
     [error, setError] = useState(''),
     [message, setMessage] = useState('');
   const active = useRef(false),
-    intent = useRef<{ body: FormData; key: string } | null>(null);
+    intent = useRef<{ body: Blob; contentType: string; key: string } | null>(null);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (active.current) return;
     const form = event.currentTarget;
     setError('');
     setMessage('');
-    try {
-      const formData = consentRequestFormData(new FormData(form), t);
-      intent.current ??= {
-        body: formData,
-        key: createIdempotencyKey(),
-      };
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t('consent.checkMetadata'));
-      return;
+    let formData: FormData | undefined;
+    if (!intent.current) {
+      try {
+        formData = consentRequestFormData(new FormData(form), t);
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : t('consent.checkMetadata'));
+        return;
+      }
     }
     active.current = true;
     setBusy(true);
     try {
+      // Keep the browser-generated boundary and bytes together. Re-using
+      // FormData itself lets fetch generate a different boundary for each retry.
+      if (formData) {
+        const serialized = new Response(formData);
+        const contentType = serialized.headers.get('Content-Type');
+        if (!contentType) throw new Error('Missing multipart content type');
+        const body = await serialized.blob();
+        intent.current = { body, contentType, key: createIdempotencyKey() };
+      }
       const request = intent.current;
+      if (!request) throw new Error('Missing consent save intent');
       const response = await mutationFetch(
         `/api/v1/models/${encodeURIComponent(modelId)}/consent-records`,
-        { method: 'POST', body: request.body },
+        { method: 'POST', body: request.body, headers: { 'Content-Type': request.contentType } },
         { idempotencyKey: request.key },
       );
       if (!response.ok) {
+        // An in-progress response is not a rejection. Keep the same bytes and
+        // key so the next explicit retry can read the original result.
+        if (response.status === 409 && response.headers.has('Retry-After')) {
+          setError(t('consent.saveUnconfirmed'));
+          return;
+        }
         if ([400, 401, 403, 404, 409, 422].includes(response.status)) intent.current = null;
         setError(t('consent.saveHttp', { status: response.status }));
         return;
