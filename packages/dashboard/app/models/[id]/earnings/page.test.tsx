@@ -6,7 +6,7 @@ vi.mock('@/lib/api', () => ({ getSession: mocks.session, api: { uiLocale: { get:
 import Page from './page';
 const catalog = new LocaleCatalog(CATALOGS);
 const render = async (connectionId?: string | string[]) => renderToStaticMarkup(await Page({ params: Promise.resolve({ id: 'talent' }), searchParams: Promise.resolve({ connectionId }) }));
-const observation = { connectionId: 'account', observedAt: '2026-09-17T00:00:00Z', currency: 'USD', unit: 'cents', summary: {
+const observation = { connectionId: 'account', observedAt: '2026-09-17T00:00:00.000Z', currency: 'USD', unit: 'cents', summary: {
   totals: { allTime: { gross: 12345, net: 9876 }, thisMonth: { gross: 0, net: 0, previousMonthGross: 0, previousMonthNet: 0, grossChangePercentage: null, netChangePercentage: 0 } },
   breakdownBySource: { tips: { gross: 0, net: 0 } }, overTime: [],
   period: { startDate: null, endDate: null, granularity: 'day', timezone: 'UTC' },
@@ -37,6 +37,13 @@ it('renders cents as dollars, preserves zero/null and discloses reversal/payout 
   expect(mocks.earnings).toHaveBeenCalledWith('talent', 'account');
   for (const text of ['$123.45', '$98.76', '$0.00', 'Not comparable', '0.0%', 'Neither subtracts refunds or chargebacks', 'not your withdrawable balance', 'No timeline observations', 'Refresh earnings']) expect(html).toContain(text);
 });
+it('accepts a canonical UTC leap-day observation emitted by the API', async () => {
+  mocks.earnings.mockResolvedValue({ data: { ...observation, observedAt: '2028-02-29T12:34:56.789Z' } });
+  const html = await render('account');
+  expect(html).toContain('$123.45');
+  expect(html).not.toContain('role="alert"');
+});
+
 it('does not contact a foreign or malformed selection', async () => {
   expect(await render('foreign-account')).toContain('no longer available');
   await render(['account', 'foreign-account']);
@@ -70,6 +77,9 @@ it.each([
   ['a different currency', { ...observation, currency: 'EUR' }],
   ['a different unit', { ...observation, unit: 'dollars' }],
   ['an invalid observation time', { ...observation, observedAt: 'invalid fixture time' }],
+  ['a date-only observation time', { ...observation, observedAt: '2026-09-17' }],
+  ['an impossible UTC date with milliseconds', { ...observation, observedAt: '2026-02-30T12:00:00.000Z' }],
+  ['an impossible UTC date without milliseconds', { ...observation, observedAt: '2026-02-30T12:00:00Z' }],
   ['an incomplete summary', { ...observation, summary: {} }],
   ['an invalid amount', { ...observation, summary: { ...observation.summary, breakdownBySource: { tips: { gross: null, net: 0 } } } }],
 ] as const)('does not display amounts if the successful response carries %s', async (_reason, data) => {

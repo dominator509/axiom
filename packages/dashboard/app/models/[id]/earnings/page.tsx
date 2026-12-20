@@ -20,9 +20,17 @@ const isPair = (value: unknown): value is Record<string, unknown> =>
 const isPercentage = (value: unknown) => value === null || (typeof value === 'number' && Number.isFinite(value));
 const isTimestamp = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value));
 
+function isObservationInstant(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const date = new Date(value);
+  // The owned API emits Date#toISOString(). Exact round-trip rejects date-only
+  // inputs and dates the runtime rolls into a different calendar day.
+  return Number.isFinite(date.getTime()) && date.toISOString() === value;
+}
+
 function confirmedObservation(value: unknown, connectionId: string): value is EarningsObservation {
   if (!isObject(value) || value.connectionId !== connectionId || value.currency !== 'USD'
-    || value.unit !== 'cents' || !isTimestamp(value.observedAt) || !isObject(value.summary)) return false;
+    || value.unit !== 'cents' || !isObservationInstant(value.observedAt) || !isObject(value.summary)) return false;
   const { totals, breakdownBySource, overTime, period } = value.summary;
   if (!isObject(totals) || !isPair(totals.allTime) || !isPair(totals.thisMonth)) return false;
   const month = totals.thisMonth;
