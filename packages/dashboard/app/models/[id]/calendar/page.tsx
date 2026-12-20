@@ -81,18 +81,34 @@ export default async function CalendarPage({ params, searchParams }: {
   let weekPosts: typeof posts = [];
   let viralPatterns: { groups: PerformancePattern[]; minimumSample: number } | undefined;
   let cadenceUnavailable = false;
-  if (showCadence) try {
-    const [saved, scheduled, viral] = await Promise.all([
-      api.models.playbookGuidelines(id), api.models.calendar(id, week.from, week.to), api.models.viral(id),
+  if (showCadence) {
+    const [cadence, evidence] = await Promise.allSettled([
+      Promise.all([api.models.playbookGuidelines(id), api.models.calendar(id, week.from, week.to)]),
+      api.models.viral(id),
     ]);
-    guidelines = saved.data;
-    weekPosts = scheduled.data;
-    const candidate = viral.data as { patterns?: { groups?: PerformancePattern[]; minimumSample?: number } };
-    const minimumSample = candidate.patterns?.minimumSample;
-    if (candidate.patterns && Array.isArray(candidate.patterns.groups) && typeof minimumSample === 'number' && Number.isSafeInteger(minimumSample) && minimumSample > 0) {
-      viralPatterns = { groups: candidate.patterns.groups, minimumSample };
+    if (cadence.status === 'fulfilled') {
+      const [saved, scheduled] = cadence.value;
+      if (Array.isArray(saved?.data) && Array.isArray(scheduled?.data)) {
+        guidelines = saved.data;
+        weekPosts = scheduled.data;
+      } else {
+        cadenceUnavailable = true;
+      }
+    } else {
+      cadenceUnavailable = true;
     }
-  } catch { cadenceUnavailable = true; }
+    if (evidence.status === 'fulfilled') {
+      const candidate = evidence.value?.data as { patterns?: { groups?: PerformancePattern[]; minimumSample?: number } } | null | undefined;
+      const patterns = candidate?.patterns;
+      const minimumSample = patterns?.minimumSample;
+      if (patterns && Array.isArray(patterns.groups) && typeof minimumSample === 'number'
+        && Number.isSafeInteger(minimumSample) && minimumSample > 0
+        && patterns.groups.every(group => group && typeof group.platform === 'string' && typeof group.context === 'string'
+          && Number.isSafeInteger(group.sampleSize) && group.sampleSize >= 0 && Number.isFinite(group.meanScore))) {
+        viralPatterns = { groups: patterns.groups, minimumSample };
+      }
+    }
+  }
 
   const viewLabel = t(view === 'month' ? 'calendar.month' : 'calendar.week');
   const stateLabels: Record<string, string> = {
