@@ -11,6 +11,32 @@ const sourceKeys: Record<string, MessageKey> = {
   tips: 'earnings.source.tips', referrals: 'earnings.source.referrals', renewals: 'earnings.source.renewals', other: 'earnings.source.other',
 };
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const isAmount = (value: unknown) => typeof value === 'number' && Number.isFinite(value)
+  && value >= 0 && value <= Number.MAX_SAFE_INTEGER;
+const isPair = (value: unknown): value is Record<string, unknown> =>
+  isObject(value) && isAmount(value.gross) && isAmount(value.net);
+const isPercentage = (value: unknown) => value === null || (typeof value === 'number' && Number.isFinite(value));
+const isTimestamp = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value));
+
+function confirmedObservation(value: unknown, connectionId: string): value is EarningsObservation {
+  if (!isObject(value) || value.connectionId !== connectionId || value.currency !== 'USD'
+    || value.unit !== 'cents' || !isTimestamp(value.observedAt) || !isObject(value.summary)) return false;
+  const { totals, breakdownBySource, overTime, period } = value.summary;
+  if (!isObject(totals) || !isPair(totals.allTime) || !isPair(totals.thisMonth)) return false;
+  const month = totals.thisMonth;
+  return isAmount(month.previousMonthGross) && isAmount(month.previousMonthNet)
+    && isPercentage(month.grossChangePercentage) && isPercentage(month.netChangePercentage)
+    && isObject(breakdownBySource) && Object.values(breakdownBySource).every(isPair)
+    && Array.isArray(overTime) && overTime.length <= 10_000
+    && overTime.every(row => isPair(row) && isTimestamp(row.periodStart))
+    && isObject(period) && (period.startDate === null || isTimestamp(period.startDate))
+    && (period.endDate === null || isTimestamp(period.endDate))
+    && (period.granularity === 'day' || period.granularity === 'week')
+    && typeof period.timezone === 'string' && !!period.timezone.trim();
+}
+
 export default async function EarningsPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams: Promise<{ connectionId?: string | string[] }>;
@@ -27,11 +53,20 @@ export default async function EarningsPage({ params, searchParams }: {
   let accounts: Array<{ id: string; displayName: string }> | null = null;
   let observation: EarningsObservation | null = null;
   let error: string | null = null;
-  try { accounts = (await api.models.earningsAccounts(id)).data.accounts; }
-  catch { error = t('earnings.accountsLoadFailed'); }
+  try {
+    const list = (await api.models.earningsAccounts(id)).data?.accounts;
+    if (!Array.isArray(list) || list.length > 100 || !list.every(account => account
+      && typeof account.id === 'string' && account.id.trim() && typeof account.displayName === 'string')
+      || new Set(list.map(account => account.id)).size !== list.length) throw new Error('Unconfirmed earnings account choices');
+    accounts = list;
+  } catch { error = t('earnings.accountsLoadFailed'); }
   if (accounts && selected) {
     if (!accounts.some(account => account.id === selected)) error = t('earnings.accountUnavailable');
-    else try { observation = (await api.models.earnings(id, selected)).data; }
+    else try {
+      const candidate = (await api.models.earnings(id, selected)).data;
+      if (confirmedObservation(candidate, selected)) observation = candidate;
+      else error = t('earnings.observationUnconfirmed');
+    }
     catch { error = t('earnings.readFailed'); }
   }
   const summary = observation?.summary;
