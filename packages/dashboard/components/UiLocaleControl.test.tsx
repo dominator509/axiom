@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const hooks = vi.hoisted(() => ({ slots: [] as unknown[], index: 0, send: vi.fn(), refresh: vi.fn() }));
+const hooks = vi.hoisted(() => ({ slots: [] as unknown[], index: 0, send: vi.fn(), refresh: vi.fn(), key: vi.fn(), activateLocale: vi.fn() }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: hooks.refresh }) }));
-vi.mock('@/lib/mutation', () => ({ createIdempotencyKey: () => 'locale-intent', mutationFetch: hooks.send }));
+vi.mock('@/lib/mutation', () => ({ createIdempotencyKey: hooks.key, mutationFetch: hooks.send }));
 vi.mock('./LocaleProvider', () => ({
   useLocale: () => ({
     t: (key: string, values?: Record<string, string | number>) => {
@@ -21,7 +21,7 @@ vi.mock('./LocaleProvider', () => ({
       if (key === 'settings.interfaceLanguage') return 'Interface language';
       return key;
     },
-    setLocale: vi.fn(),
+    setLocale: hooks.activateLocale,
   }),
 }));
 
@@ -37,7 +37,11 @@ vi.mock('react', async original => ({
       hooks.slots[index] = typeof value === 'function' ? value(hooks.slots[index]) : value;
     }];
   },
-  useRef: (initial: unknown) => ({ current: initial }),
+  useRef: (initial: unknown) => {
+    const index = hooks.index++;
+    if (!(index in hooks.slots)) hooks.slots[index] = { current: initial };
+    return hooks.slots[index];
+  },
 }));
 
 interface NodeProps {
@@ -70,9 +74,9 @@ const initial: UiLocaleSnapshot = {
   canSetOrg: true,
 };
 
-function render() {
+function render(initialSnapshot: UiLocaleSnapshot = initial) {
   hooks.index = 0;
-  return UiLocaleControl({ initial });
+  return UiLocaleControl({ initial: initialSnapshot });
 }
 
 beforeEach(() => {
@@ -80,6 +84,8 @@ beforeEach(() => {
   hooks.index = 0;
   hooks.send.mockReset();
   hooks.refresh.mockReset();
+  hooks.activateLocale.mockReset();
+  hooks.key.mockReset().mockReturnValueOnce('locale-intent').mockReturnValueOnce('second-intent');
 });
 
 it('persists a user-selected locale with a stable intent key and refreshes the document', async () => {
@@ -96,4 +102,54 @@ it('persists a user-selected locale with a stable intent key and refreshes the d
   expect(hooks.send.mock.calls[0]?.[0]).toBe('/api/v1/ui-locale');
   expect(JSON.parse(hooks.send.mock.calls[0]?.[1].body)).toEqual({ scope: 'user', locale: 'de' });
   expect(hooks.send.mock.calls[0]?.[2]).toMatchObject({ idempotencyKey: 'locale-intent' });
+});
+
+it('holds the same language and key across a server in-progress response', async () => {
+  hooks.send
+    .mockResolvedValueOnce(Response.json({ error: { message: 'A request with this key is still in progress' } }, { status: 409, headers: { 'Retry-After': '2' } }))
+    .mockResolvedValueOnce(Response.json({ data: { ...initial, locale: 'ja', source: 'user', userLocale: 'ja' } }));
+  const submit = (tree: unknown) => findAll(tree, node => node.type === 'form')[0]!.props.onSubmit?.({ preventDefault: vi.fn() });
+  findAll(render(), node => node.type === 'select')[1]!.props.onChange?.({ target: { value: 'ja' } });
+  submit(render());
+  await vi.waitFor(() => expect(findAll(render(), node => node.props?.role === 'alert')).toHaveLength(1));
+  const pending = render();
+  expect(findAll(pending, node => node.type === 'fieldset')[0]!.props.disabled).toBe(true);
+  expect(findAll(pending, node => node.type === 'button')[0]!.props.children).toBe('Retry same language');
+  submit(pending);
+  await vi.waitFor(() => expect(hooks.refresh).toHaveBeenCalledOnce());
+  expect(hooks.key).toHaveBeenCalledOnce();
+  expect(hooks.send).toHaveBeenCalledTimes(2);
+  expect(hooks.send.mock.calls[1]).toEqual(hooks.send.mock.calls[0]);
+});
+
+it('unlocks the form and issues a new key after a terminal conflict', async () => {
+  hooks.send
+    .mockResolvedValueOnce(Response.json({ error: { message: 'A different request used this key' } }, { status: 409 }))
+    .mockResolvedValueOnce(Response.json({ data: { ...initial, locale: 'de', source: 'user', userLocale: 'de' } }));
+  const submit = () => findAll(render(), node => node.type === 'form')[0]!.props.onSubmit?.({ preventDefault: vi.fn() });
+  findAll(render(), node => node.type === 'select')[1]!.props.onChange?.({ target: { value: 'ja' } });
+  submit();
+  await vi.waitFor(() => expect(findAll(render(), node => node.props?.role === 'alert')).toHaveLength(1));
+  expect(findAll(render(), node => node.type === 'fieldset')[0]!.props.disabled).toBe(false);
+  findAll(render(), node => node.type === 'select')[1]!.props.onChange?.({ target: { value: 'de' } });
+  submit();
+  await vi.waitFor(() => expect(hooks.refresh).toHaveBeenCalledOnce());
+  expect(hooks.key).toHaveBeenCalledTimes(2);
+  expect(hooks.send.mock.calls[1]?.[2]).toMatchObject({ idempotencyKey: 'second-intent' });
+});
+
+it('confirms the workspace default without overriding the owner’s personal language', async () => {
+  const personal = { ...initial, locale: 'ja', userLocale: 'ja', source: 'user' } as const;
+  hooks.send.mockResolvedValueOnce(Response.json({ data: { ...personal, orgLocale: 'de' } }));
+  findAll(render(personal), node => node.type === 'select')[0]!.props.onChange?.({ target: { value: 'org' } });
+  findAll(render(personal), node => node.type === 'select')[1]!.props.onChange?.({ target: { value: 'de' } });
+  findAll(render(personal), node => node.type === 'form')[0]!.props.onSubmit?.({ preventDefault: vi.fn() });
+  await vi.waitFor(() => expect(hooks.refresh).toHaveBeenCalledOnce());
+  expect(hooks.send).toHaveBeenCalledOnce();
+  expect(JSON.parse(hooks.send.mock.calls[0]?.[1].body)).toEqual({ scope: 'org', locale: 'de' });
+  expect(hooks.activateLocale).toHaveBeenCalledExactlyOnceWith('ja');
+  const tree = render(personal);
+  expect(findAll(tree, node => node.type === 'fieldset')[0]!.props.disabled).toBe(false);
+  expect(findAll(tree, node => node.props?.role === 'status')[0]!.props.children).toBe('Language saved as Deutsch.');
+  expect(findAll(tree, node => node.props?.role === 'alert')).toHaveLength(0);
 });
