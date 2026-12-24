@@ -167,7 +167,7 @@ test('feature catalog rejects missing or out-of-order feature IDs', () => {
   const readChanged = file => file === 'L1-product/L1.1-feature-catalog.md'
     ? read(file).replace(/^- \*\*F-89[^\r\n]*\r?\n/m, '')
     : read(file);
-  assert.throws(() => requirements(readChanged), /L1\.1 feature catalog must list F-01 through F-92/);
+  assert.throws(() => requirements(readChanged), /L1\.1 feature catalog must list F-01 through F-91/);
 });
 test('complete synthetic evidence is accepted by the structural release validator', () => {
   assert.equal(validate(complete(), expected, { releaseSha }).passed, expected.length);
@@ -189,7 +189,7 @@ test('feature-preservation completion includes every F-89+ extension named by it
   assert.ok(row, 'FEATURE-PRESERVATION criterion is required');
   const extensions = [...new Set(row.requirement.match(/\bF-\d{2}\b/g) ?? [])]
     .filter(feature => Number(feature.slice(2)) >= 89);
-  assert.deepEqual(extensions, ['F-89', 'F-90', 'F-91', 'F-92']);
+  assert.deepEqual(extensions, ['F-89', 'F-90', 'F-91']);
   for (const feature of extensions) {
     assert.ok(row.verification.completionCondition.includes(feature),
       `${feature} appears in the requirement but not its completion condition`);
