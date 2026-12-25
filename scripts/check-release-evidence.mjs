@@ -24,8 +24,8 @@ const repository = 'https://github.com/dominator509/axiom';
 export function requirements(read) {
   const featureIds = [...read(featureCatalogDocument).matchAll(/^- \*\*F-(\d{2})\b/gm)]
     .map(([, id]) => Number(id));
-  check(featureIds.length === 92 && featureIds.every((id, index) => id === index + 1),
-    'L1.1 feature catalog must list F-01 through F-92 exactly once in order');
+  check(featureIds.length === 91 && featureIds.every((id, index) => id === index + 1),
+    'L1.1 feature catalog must list F-01 through F-91 exactly once in order');
 
   const result = [];
   for (const file of documents) {

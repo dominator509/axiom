@@ -4,6 +4,10 @@ This document is the audit trail of every deviation from `FanvueArch.md` (v1). G
 
 ---
 
+## 2026-12-24: Retire the planned Beacon CRM connector
+
+The owner removed Beacon CRM from FanThynks, a platform for influencers and content creators. The connector was planned, not implemented. F-92, A7, and FUNCTIONAL-12 are retired, not passed; do not reuse those IDs. No replacement is approved. Any future CRM proposal must be a separately approved, general-purpose connector. Beacons.ai link-in-bio (F-51) is a different product and remains unchanged.
+
 ## A. Requested additions (mandatory)
 
 ### A1. Link-in-bio is now optional and provider-pluggable
@@ -15,7 +19,7 @@ This document is the audit trail of every deviation from `FanvueArch.md` (v1). G
 - **Beacons.ai** (optional) — external link page; its API lifecycle remains unverified, so the integration stays unavailable until its supported contract is proven.
 - **Linktree** — previously proposed, now excluded from the release target because no public API is available. Its persisted identifier remains only for legacy read/removal compatibility.
 
-A model may have **zero, one, or several supported providers active at once**. Analytics are normalized across active providers only when real provider data is available. The deployment engine provisions only what is toggled on; no external provider is represented as connected before its lifecycle is verified. Beacon CRM is a separate records API, not a link-in-bio provider. See `L2-architecture/L2.4-link-in-bio-providers.md`.
+A model may have **zero, one, or several supported providers active at once**. Analytics are normalized across active providers only when real provider data is available. The deployment engine provisions only what is toggled on; no external provider is represented as connected before its lifecycle is verified. See `L2-architecture/L2.4-link-in-bio-providers.md`.
 
 ### A2. First-class support for 10 social networks
 **v1:** Only X + Instagram + Reddit were meaningfully specified; the framework was implied.
