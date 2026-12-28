@@ -603,6 +603,10 @@ a.model-link {
   background: rgba(210, 138, 65, 0.1);
   border-color: rgba(231, 171, 111, 0.14);
 }
+.affiliate-billing-status {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .badge.bad {
   color: #f3a1a4;
   background: rgba(203, 82, 87, 0.11);

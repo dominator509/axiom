@@ -284,7 +284,7 @@ export default function PlatformAffiliateManager({ initial }: Props) {
         <p className="subtle">{t('affiliate.billingDescription')}</p>
         <p><strong>{t('affiliate.billingEndpoint')}:</strong> <code>{snapshot.billingWebhook.endpoint}</code></p>
         <p className="mono">{snapshot.billingWebhook.signatureHeader}: t=&lt;unix-seconds&gt;,v1=&lt;sha256-hex&gt;</p>
-        <span className={`badge ${snapshot.billingWebhook.configured ? 'good' : 'warn'}`}>
+        <span className={`badge affiliate-billing-status ${snapshot.billingWebhook.configured ? 'good' : 'warn'}`}>
           {snapshot.billingWebhook.configured ? t('affiliate.billingConfigured') : t('affiliate.billingMissing')}
         </span>
       </section>
