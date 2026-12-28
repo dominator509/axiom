@@ -56,7 +56,7 @@ export default function MediaBundleCreate({ modelId, assetId, mimeType }: { mode
       <label>{t('review.caption')}<textarea maxLength={10000} value={caption} onChange={event => setCaption(event.target.value)} /></label>
       <label>{t('review.requestedPostingTime')}<input type="datetime-local" value={requestedSlot} onChange={event => setRequestedSlot(event.target.value)} /></label>
       <p className="subtle">{t('review.scheduleRequestHelp')}</p>
-    </fieldset><button type="button" className="btn secondary" disabled={busy} onClick={() => void submit()}>{busy ? t('review.savingReviewBundle') : pending ? t('review.checkSameRequest') : t('review.createReviewBundle')}</button></>}
+    </fieldset><button type="button" className="btn secondary" disabled={busy} onClick={() => void submit()}>{busy ? t('review.savingReviewBundle') : pending ? t('review.checkBundleRequest') : t('review.createReviewBundle')}</button></>}
     {message && <p role="status">{message}</p>}
     {created && <Link className="btn secondary" href={`/models/${encodeURIComponent(modelId)}/approvals`}>{t('review.openApprovals')}</Link>}
   </div></details>;
