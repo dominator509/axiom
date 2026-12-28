@@ -255,7 +255,7 @@ a {
 }
 .system-card span:not(.status-dot),
 .user-card span:not(.user-avatar) {
-  color: #75726a;
+  color: var(--muted);
   font-size: 10px;
 }
 .status-dot {
@@ -964,7 +964,7 @@ tbody tr:hover {
   margin: 10px auto 0;
   padding: 20px 0 28px;
   border-top: 1px solid var(--line);
-  color: #706d65;
+  color: var(--muted);
   font-size: 10px;
 }
 .footer a {
