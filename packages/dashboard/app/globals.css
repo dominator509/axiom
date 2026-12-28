@@ -609,7 +609,7 @@ a.model-link {
   border-color: rgba(238, 143, 147, 0.14);
 }
 .badge.mute {
-  color: #9c988f;
+  color: var(--muted);
   background: rgba(103, 189, 178, 0.06);
   border-color: var(--line);
 }
