@@ -458,7 +458,7 @@ h3 {
   font-weight: 650;
 }
 .stat-card > small {
-  color: #78756c;
+  color: var(--muted);
   font-size: 11px;
 }
 .stat-card.accent {
@@ -925,7 +925,7 @@ td {
   font-size: 12px;
 }
 th {
-  color: #848077;
+  color: var(--muted);
   font-size: 9px;
   font-weight: 750;
   letter-spacing: 0.1em;
