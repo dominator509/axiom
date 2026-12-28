@@ -112,6 +112,25 @@ CREATE TABLE IF NOT EXISTS public.axiom_schema_migrations (
 );
 REVOKE ALL ON TABLE public.axiom_schema_migrations FROM PUBLIC;
 SQL
+
+  # Refuse a changed applied migration before executing any pending migration.
+  # The per-file check below remains in place to catch subsequent changes.
+  for f in "$@"; do
+    name=$(basename "$f")
+    case "$name" in
+      *[!A-Za-z0-9._-]*)
+        echo "ERROR: unsafe migration filename: $name"
+        exit 1
+        ;;
+    esac
+    checksum=$(sha256sum "$f" | awk '{print $1}')
+    recorded=$(psql -X -v ON_ERROR_STOP=1 -Atq -d "$MIGRATOR_DATABASE_URL" \
+      -c "SELECT checksum_sha256 FROM public.axiom_schema_migrations WHERE migration_name = '$name'")
+    if [ -n "$recorded" ] && [ "$recorded" != "$checksum" ]; then
+      echo "ERROR: checksum mismatch for previously applied migration $name"
+      exit 1
+    fi
+  done
 fi
 
 for f in "$@"; do
