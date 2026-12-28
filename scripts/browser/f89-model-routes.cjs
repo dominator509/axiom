@@ -47,6 +47,11 @@ async function main(){try{
      activePath=path;await send('Page.navigate',{url:base+path},session);
      check(locale+' '+slug+' loaded',await until("location.pathname==="+JSON.stringify(path)+" && document.documentElement?.lang==="+JSON.stringify(locale)+" && document.readyState==='complete' && Boolean(document.querySelector('#main-content h1'))"));
      const state=await evaljs("(()=>({heading:document.querySelector('#main-content h1')?.innerText||'',alerts:document.querySelectorAll('#main-content [role=alert]').length,mainTextLength:document.querySelector('#main-content')?.innerText.length||0}))()");
+     let geometry=null;
+     if(slug==='calendar'){
+      geometry=await evaljs("(()=>{const g=[...document.querySelectorAll('#main-content div')].find(x=>x.style.display==='grid'&&x.style.gridTemplateColumns.startsWith('repeat(7,'));if(!g)return null;const labels=[...g.querySelectorAll('span.mono')];const rects=labels.map(x=>{const a=x.getBoundingClientRect(),c=x.parentElement.parentElement.getBoundingClientRect();return {left:a.left,right:a.right,top:a.top,bottom:a.bottom,cellLeft:c.left,cellRight:c.right}});let violations=rects.filter(r=>r.left<r.cellLeft-.5||r.right>r.cellRight+.5).length;for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++){const a=rects[i],b=rects[j];if(Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1&&Math.min(a.right,b.right)-Math.max(a.left,b.left)>1)violations++}return {labels:rects.length,violations,scrollWidth:g.scrollWidth,clientWidth:g.clientWidth}})()");
+      if(!geometry||geometry.labels<28)throw Error('calendar geometry unavailable');
+     }
      const setup=await evaljs("(()=>{const hiddenByDetails=x=>{for(let d=x.closest('details:not([open])');d;d=d.parentElement?.closest('details:not([open])')){const s=[...d.children].find(c=>c.tagName==='SUMMARY');if(!s||!s.contains(x))return true}return false};const s=[...document.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')].filter(x=>{const c=getComputedStyle(x);return !hiddenByDetails(x)&&x.tabIndex>=0&&!x.disabled&&!x.closest('[hidden],[inert],[aria-hidden=true],fieldset:disabled')&&c.display!=='none'&&c.visibility==='visible'&&x.getClientRects().length});window.__f89Elements=s;const a=document.querySelector('a[href=\"#main-content\"]');if(!a)return null;a.focus();return {total:s.length,start:s.indexOf(a)}})()");
      if(!setup||setup.start<0)throw Error('skip link missing');const seen=new Set([setup.start]),sequence=[setup.start];
      for(let i=0;i<Math.min(setup.total+15,160);i++){
@@ -59,10 +64,10 @@ async function main(){try{
      await evaljs("document.querySelector('#main-content').scrollIntoView({block:'start'})");
      fs.writeFileSync(root+'/'+locale+'-'+slug+'.png',Buffer.from((await send('Page.captureScreenshot',{format:'png'},session)).data,'base64'),{flag:'wx'});
      const contrast=await sample({send,evaljs,session,root,sleep,locale:locale+'-'+slug,PNG});
-     const result={locale,route:path,state,keyboard,contrast,blockedPaths:[...new Set(blocked.slice(before))]};
+     const result={locale,route:path,state,geometry,keyboard,contrast,blockedPaths:[...new Set(blocked.slice(before))]};
      fs.writeFileSync(root+'/'+locale+'-'+slug+'.json',JSON.stringify(result,null,2),{flag:'wx'});
-     const ok=keyboard.missing.length===0&&contrast.ok&&state.alerts===0;
-     console.log('ROUTE '+locale+' '+slug+' '+(ok?'PASS':'FAIL_OR_PARTIAL')+' keyboard='+keyboard.reached+'/'+keyboard.total+' contrast='+contrast.passed+'/'+contrast.failed+'/'+contrast.unknown+' excluded='+contrast.excluded+' alerts='+state.alerts+' blocked='+result.blockedPaths.length);
+     const ok=keyboard.missing.length===0&&contrast.ok&&state.alerts===0&&(!geometry||geometry.violations===0);
+     console.log('ROUTE '+locale+' '+slug+' '+(ok?'PASS':'FAIL_OR_PARTIAL')+' keyboard='+keyboard.reached+'/'+keyboard.total+' contrast='+contrast.passed+'/'+contrast.failed+'/'+contrast.unknown+' excluded='+contrast.excluded+' alerts='+state.alerts+' geometryViolations='+(geometry?.violations??'n/a')+' blocked='+result.blockedPaths.length);
      if(!ok)failures++;
     }catch(e){failures++;console.log('ROUTE '+locale+' '+slug+' ERROR '+e.message)}
    }
