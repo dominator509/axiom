@@ -155,7 +155,7 @@ export default function CalendarBoard({ posts, year, month, view, weekStart, can
     </div>
     {message && <p role="status">{message}</p>}
     {error && <p role="alert">{error}</p>}
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 8, overflowX: 'auto' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(108px, 1fr))', gap: 8, overflowX: 'auto' }}>
       {weekdays.map(day => <strong key={day} style={{ minWidth: 108, color: 'var(--muted)', fontSize: 12 }}>{day}</strong>)}
       {cells.map(cell => {
         const dayPosts = byDay.get(cell.key) ?? [];
