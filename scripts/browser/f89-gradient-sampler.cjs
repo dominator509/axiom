@@ -5,7 +5,7 @@ const linear = value => { value /= 255; return value <= .04045 ? value / 12.92 :
 const luminance = (r,g,b) => .2126*linear(r) + .7152*linear(g) + .0722*linear(b);
 async function sample({send,evaljs,session,root,sleep,locale,PNG}) {
   const prep = fs.readFileSync(root+'/gradient-prepare.js','utf8');
-  const count = await evaljs("(()=>{window.__f89TextNodes=[];const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);while(w.nextNode()){const n=w.currentNode,e=n.parentElement;if(!e||!n.textContent.trim()||['SCRIPT','STYLE','OPTION','NOSCRIPT'].includes(e.tagName))continue;const r=document.createRange();r.selectNodeContents(n);const s=getComputedStyle(e);if(!r.getClientRects().length||s.visibility!=='visible'||s.display==='none'||e.closest(':disabled,[aria-disabled=true],[hidden],[inert]'))continue;window.__f89TextNodes.push(n)}return window.__f89TextNodes.length})()");
+  const count = await evaljs("(()=>{window.__f89TextNodes=[];const hiddenByDetails=x=>{for(let d=x.closest('details:not([open])');d;d=d.parentElement?.closest('details:not([open])')){const s=[...d.children].find(c=>c.tagName==='SUMMARY');if(!s||!s.contains(x))return true}return false};const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);while(w.nextNode()){const n=w.currentNode,e=n.parentElement;if(!e||hiddenByDetails(e)||!n.textContent.trim()||['SCRIPT','STYLE','OPTION','NOSCRIPT'].includes(e.tagName))continue;const r=document.createRange();r.selectNodeContents(n);const s=getComputedStyle(e);if(!r.getClientRects().length||s.visibility!=='visible'||s.display==='none'||e.closest(':disabled,[aria-disabled=true],[hidden],[inert]'))continue;window.__f89TextNodes.push(n)}return window.__f89TextNodes.length})()");
   const rows=[];
   for(let i=0;i<count;i++) {
     let p;
@@ -31,7 +31,7 @@ async function sample({send,evaljs,session,root,sleep,locale,PNG}) {
         if(worst<p.minimum)fs.writeFileSync(root+'/masked-fail-'+locale+'-'+i+'.png',shot,{flag:'wx'});
       }
     } catch(e) { rows.push({index:i,state:'unknown',reason:'sampling error: '+e.message}); }
-    finally {await evaljs("(()=>{const m=window.__f89Mask;if(m){if(m.original===null)m.element.removeAttribute('style');else m.element.setAttribute('style',m.original);window.__f89Mask=null}})()")}
+    finally {await evaljs("(()=>{const m=window.__f89Mask;if(m){if(m.wrapper)m.wrapper.replaceWith(...m.wrapper.childNodes);if(m.original===null)m.element.removeAttribute('style');else m.element.setAttribute('style',m.original);window.__f89Mask=null}})()")}
   }
   return {...assess(rows),rows};
 }
