@@ -1056,7 +1056,7 @@ tbody tr:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 23px;
-  color: #8b877d;
+  color: var(--muted);
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.06em;
@@ -1098,7 +1098,7 @@ tbody tr:hover {
 }
 .login-footnote {
   margin-top: 22px;
-  color: #6f6c64;
+  color: var(--muted);
   font-size: 10px;
   text-align: center;
 }
