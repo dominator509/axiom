@@ -99,7 +99,8 @@ stream_migration_without_transaction_control() {
     /^[[:space:]]*ROLLBACK[[:space:]]*;[[:space:]]*$/ { next }
     { print }
   ' "$1" \
-    | sed -e 's/TO axiom;/TO axiom_app;/g' -e "s/TO axiom'/TO axiom_app'/g"
+    | sed -e 's/TO axiom;/TO axiom_app;/g' -e "s/TO axiom'/TO axiom_app'/g" \
+          -e '/^[[:space:]]*GRANT /s/TO axiom_app, axiom;/TO axiom_app;/g'
 }
 
 if [ "$DRY_RUN" != true ]; then
