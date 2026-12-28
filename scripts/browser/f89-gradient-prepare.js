@@ -16,10 +16,13 @@
  const props=['backgroundColor','backgroundImage','boxShadow'];
  const all=[e,...e.querySelectorAll('*')],snap=()=>all.map(x=>{const c=getComputedStyle(x);return props.map(p=>c[p])});
  const bgBefore=JSON.stringify(snap()),original=e.getAttribute('style');
+ const icons=all.slice(1).filter(x=>x.tagName==='I'&&!x.textContent.trim()).map(x=>({element:x,original:x.getAttribute('style'),color:getComputedStyle(x).color}));
  e.style.setProperty('color','transparent','important');e.style.setProperty('-webkit-text-fill-color','transparent','important');e.style.setProperty('text-shadow','none','important');e.style.setProperty('text-decoration-color','transparent','important');
- window.__f89Mask={element:e,original};
+ for(const icon of icons)icon.element.style.setProperty('color',icon.color,'important');
+ window.__f89Mask={element:e,original,children:icons};
  let after=rect();
  if(bgBefore!==JSON.stringify(snap())){
+  for(const icon of icons){if(icon.original===null)icon.element.removeAttribute('style');else icon.element.setAttribute('style',icon.original)}
   if(original===null)e.removeAttribute('style');else e.setAttribute('style',original);
   const wrapper=document.createElement('span');wrapper.style.setProperty('color','transparent','important');wrapper.style.setProperty('-webkit-text-fill-color','transparent','important');wrapper.style.setProperty('text-shadow','none','important');n.parentNode.insertBefore(wrapper,n);wrapper.appendChild(n);
   window.__f89Mask={element:e,original,wrapper};after=rect();

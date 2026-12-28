@@ -31,7 +31,7 @@ async function sample({send,evaljs,session,root,sleep,locale,PNG}) {
         if(worst<p.minimum)fs.writeFileSync(root+'/masked-fail-'+locale+'-'+i+'.png',shot,{flag:'wx'});
       }
     } catch(e) { rows.push({index:i,state:'unknown',reason:'sampling error: '+e.message}); }
-    finally {await evaljs("(()=>{const m=window.__f89Mask;if(m){if(m.wrapper)m.wrapper.replaceWith(...m.wrapper.childNodes);if(m.original===null)m.element.removeAttribute('style');else m.element.setAttribute('style',m.original);window.__f89Mask=null}})()")}
+    finally {await evaljs("(()=>{const m=window.__f89Mask;if(m){if(m.wrapper)m.wrapper.replaceWith(...m.wrapper.childNodes);for(const c of m.children||[]){if(c.original===null)c.element.removeAttribute('style');else c.element.setAttribute('style',c.original)}if(m.original===null)m.element.removeAttribute('style');else m.element.setAttribute('style',m.original);window.__f89Mask=null}})()")}
   }
   return {...assess(rows),rows};
 }
