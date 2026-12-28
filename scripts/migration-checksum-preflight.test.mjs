@@ -6,7 +6,10 @@ test('a later checksum mismatch stops earlier pending migrations', () => {
   const shell = `
     psql() {
       case "$*" in
-        *--single-transaction*) echo PENDING_MIGRATION_EXECUTED >&2; cat >/dev/null ;;
+        *--single-transaction*)
+          payload=$(cat)
+          case "$payload" in *"INSERT INTO public.axiom_schema_migrations"*) echo PENDING_MIGRATION_EXECUTED >&2 ;; esac
+          ;;
         *0069_fanvue_lifecycle_linkbio_cost.sql*) printf '%064d\\n' 0 ;;
       esac
     }

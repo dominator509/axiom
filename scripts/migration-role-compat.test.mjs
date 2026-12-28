@@ -29,3 +29,15 @@ test('legacy role grants are translated without changing unrelated SQL', () => {
     '',
   ].join('\n'));
 });
+
+test('a distinct existing legacy role retains multi-role, single-role and dynamic grants', () => {
+  const input = [
+    'GRANT SELECT ON example TO axiom_app, axiom;',
+    'GRANT SELECT ON another TO axiom;',
+    "EXECUTE format('GRANT SELECT ON %I TO axiom', target);",
+    '',
+  ].join('\n');
+  const result = spawnSync('sh', ['-c', `legacy_role_exists=t\n${fn}\nstream_migration_without_transaction_control /dev/stdin`], { input, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, input);
+});

@@ -99,12 +99,17 @@ stream_migration_without_transaction_control() {
     /^[[:space:]]*ROLLBACK[[:space:]]*;[[:space:]]*$/ { next }
     { print }
   ' "$1" \
-    | sed -e 's/TO axiom;/TO axiom_app;/g' -e "s/TO axiom'/TO axiom_app'/g" \
-          -e '/^[[:space:]]*GRANT /s/TO axiom_app, axiom;/TO axiom_app;/g'
+    | if [ "${legacy_role_exists:-f}" = t ]; then
+        cat
+      else
+        sed -e 's/TO axiom;/TO axiom_app;/g' -e "s/TO axiom'/TO axiom_app'/g" \
+            -e '/^[[:space:]]*GRANT /s/TO axiom_app, axiom;/TO axiom_app;/g'
+      fi
 }
 
 if [ "$DRY_RUN" != true ]; then
-  psql -X -v ON_ERROR_STOP=1 -d "$MIGRATOR_DATABASE_URL" <<'SQL'
+  psql -X -v ON_ERROR_STOP=1 --single-transaction -d "$MIGRATOR_DATABASE_URL" <<'SQL'
+SELECT pg_advisory_xact_lock(73498317846201::bigint);
 CREATE TABLE IF NOT EXISTS public.axiom_schema_migrations (
   migration_name text PRIMARY KEY,
   checksum_sha256 text NOT NULL,
@@ -112,6 +117,8 @@ CREATE TABLE IF NOT EXISTS public.axiom_schema_migrations (
 );
 REVOKE ALL ON TABLE public.axiom_schema_migrations FROM PUBLIC;
 SQL
+  legacy_role_exists=$(psql -X -v ON_ERROR_STOP=1 -Atq -d "$MIGRATOR_DATABASE_URL" \
+    -c "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'axiom')")
 
   # Refuse a changed applied migration before executing any pending migration.
   # The per-file check below remains in place to catch subsequent changes.
@@ -160,18 +167,24 @@ for f in "$@"; do
       echo "  -> already applied"
       continue
     fi
-    if [ "$BASELINE" = true ]; then
-      psql -X -v ON_ERROR_STOP=1 -d "$MIGRATOR_DATABASE_URL" \
-        -c "INSERT INTO public.axiom_schema_migrations (migration_name, checksum_sha256) VALUES ('$name', '$checksum')"
-      echo "  -> baselined"
-      continue
-    fi
     {
-      stream_migration_without_transaction_control "$f"
+      # Concurrent runners can both observe a pending file above. Lock and
+      # check its ledger row again in the same transaction as its SQL.
+      printf '%s\n' 'SELECT pg_advisory_xact_lock(73498317846201::bigint);'
+      printf '%s\n' "SELECT NOT EXISTS (SELECT 1 FROM public.axiom_schema_migrations WHERE migration_name = '$name') AS migration_pending, EXISTS (SELECT 1 FROM public.axiom_schema_migrations WHERE migration_name = '$name' AND checksum_sha256 <> '$checksum') AS migration_mismatch \\gset"
+      printf '%s\n' '\if :migration_mismatch' "\\echo ERROR: checksum mismatch for previously applied migration $name" 'SELECT 1 / 0;' '\endif' '\if :migration_pending'
+      if [ "$BASELINE" != true ]; then
+        stream_migration_without_transaction_control "$f"
+      fi
       printf '%s\n' "INSERT INTO public.axiom_schema_migrations (migration_name, checksum_sha256) VALUES ('$name', '$checksum');"
+      printf '%s\n' '\else' '\echo already applied by another runner' '\endif'
     } | psql -X --echo-errors -v ON_ERROR_STOP=1 --single-transaction \
       -d "$MIGRATOR_DATABASE_URL"
-    echo "  -> done"
+    if [ "$BASELINE" = true ]; then
+      echo "  -> baselined"
+    else
+      echo "  -> done"
+    fi
     echo ""
   fi
 done
