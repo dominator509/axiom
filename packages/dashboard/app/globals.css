@@ -173,7 +173,7 @@ a {
 }
 .nav-kicker {
   margin: 44px 12px 12px;
-  color: #78756d;
+  color: var(--muted);
 }
 .nav {
   display: flex;
