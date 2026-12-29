@@ -68,3 +68,13 @@ it('surfaces localized failure and busy states without hiding the form boundary'
   const busyHtml = renderView('it', { busy: true, canSubmit: false });
   expect(busyHtml).toContain('role="progressbar"');
 });
+
+it.each(['en', 'es', 'ja', 'it', 'pt-BR', 'de'] as const)(
+  'exposes sign-in failure and busy state to assistive technology in %s', (locale) => {
+    const error = catalog.t(locale, 'auth.signInFailed');
+    expect(renderView(locale, { error })).toMatch(/role="alert"[^>]*>/);
+    const busyHtml = renderView(locale, { busy: true, canSubmit: false });
+    expect(busyHtml).toContain('aria-busy="true"');
+    expect(busyHtml).toContain('disabled=""');
+  },
+);
