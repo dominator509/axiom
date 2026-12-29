@@ -51,6 +51,14 @@ describe('F-89 locale normalization', () => {
     expect(normalizeLocale('ja-JP')).toBe('ja');
   });
 
+  it('rejects inherited object property names and falls through to valid preferences', () => {
+    expect(normalizeLocale('constructor')).toBeUndefined();
+    expect(normalizeLocale('constructor-US')).toBeUndefined();
+    expect(resolveLocale({ userLocale: 'constructor', orgLocale: 'es' }))
+      .toEqual({ locale: 'es', source: 'org' });
+    expect(pickFromAcceptLanguage('constructor,ja;q=0.9')).toBe('ja');
+  });
+
   it('maps a bare pt to pt-BR and rejects unknown locales', () => {
     expect(normalizeLocale('pt')).toBe('pt-BR');
     expect(normalizeLocale('fr')).toBeUndefined();
@@ -228,6 +236,16 @@ describe('F-89 fallback and diagnostics', () => {
     delete copy.es['nav.calendar'];
     expect(catalog.t('es', 'nav.calendar')).toBe('Calendar');
     expect(events).toContainEqual({ type: 'missing_translation', key: 'nav.calendar', locale: 'es' });
+  });
+
+  it('treats inherited property names as missing translation keys', () => {
+    const events: DiagnosticEvent[] = [];
+    const { catalog, copy } = catalogWith((event) => events.push(event));
+    Object.setPrototypeOf(copy.es, { 'inherited.key': 'not a translation' });
+    for (const key of ['constructor', 'toString', 'inherited.key']) {
+      expect(catalog.t('es', key)).toBe('');
+      expect(events).toContainEqual({ type: 'missing_key', key, locale: 'es' });
+    }
   });
 
   it('emits missing_key for a key present in no catalog', () => {

@@ -49,7 +49,7 @@ export function normalizeLocale(input: string | null | undefined): SupportedLoca
 
   // Language-only fallback.
   const base = parts[0].toLowerCase();
-  return LANGUAGE_ALIASES[base];
+  return Object.prototype.hasOwnProperty.call(LANGUAGE_ALIASES, base) ? LANGUAGE_ALIASES[base] : undefined;
 }
 
 export interface LocalePreferenceInput {
@@ -2332,12 +2332,16 @@ export class LocaleCatalog {
    */
   t(locale: SupportedLocale, key: string, values?: InterpolationValues): string {
     values = { productName: 'FanThynks', ...values };
-    const localized = this.catalogs[locale]?.[key];
+    const localeCatalog = this.catalogs[locale];
+    const localized = localeCatalog && Object.prototype.hasOwnProperty.call(localeCatalog, key)
+      ? localeCatalog[key] : undefined;
     if (typeof localized === 'string') {
       return interpolate(localized, values);
     }
 
-    const fallback = this.catalogs[FALLBACK_LOCALE]?.[key];
+    const fallbackCatalog = this.catalogs[FALLBACK_LOCALE];
+    const fallback = Object.prototype.hasOwnProperty.call(fallbackCatalog, key)
+      ? fallbackCatalog[key] : undefined;
     if (typeof fallback === 'string') {
       if (locale !== FALLBACK_LOCALE) {
         this.emit({ type: 'missing_translation', key, locale });
@@ -2346,7 +2350,7 @@ export class LocaleCatalog {
     }
 
     this.emit({ type: 'missing_key', key, locale });
-    return localized ?? fallback ?? '';
+    return '';
   }
 
   private emit(event: DiagnosticEvent): void {
