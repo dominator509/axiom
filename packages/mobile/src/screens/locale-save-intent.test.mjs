@@ -273,3 +273,22 @@ test('dashboard accepts a fresh locale when no save is pending', async () => {
   assert.equal(shell, 'ja');
   assert.equal(owner.confirmedSnapshot.locale, 'ja');
 });
+
+test('a failed locale reload retains the last confirmed selection', async () => {
+  const start = source.indexOf('  const loadAll = useCallback(async () => {');
+  const end = source.indexOf('  }, [user.role, localeIntent, onLocaleChange]);', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(source.slice(start, end) + '  }, [user.role, localeIntent, onLocaleChange]);', { mode: 'strip' });
+  const owner = createLocaleIntentOwner();
+  const confirmed = { locale: 'ja', userLocale: 'ja' };
+  owner.confirmedSnapshot = confirmed;
+  let state = { uiLocale: confirmed, loading: false, error: null }, changes = 0;
+  const load = new Function('useCallback','localeIntent','setState','loadDashboard','user','dashboardLoadGeneration','onLocaleChange', code + '; return loadAll;')(
+    fn => fn, owner, fn => { state = fn(state); }, async () => ({ uiLocale: null, error: 'synthetic failure' }), { role: 'owner' }, { current: 0 }, () => { changes += 1; },
+  );
+  await load();
+  assert.equal(state.uiLocale, confirmed);
+  assert.equal(state.error, 'synthetic failure');
+  assert.equal(owner.confirmedSnapshot, confirmed);
+  assert.equal(changes, 0);
+});
