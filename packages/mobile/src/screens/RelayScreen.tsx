@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   RefreshControl,
@@ -169,11 +169,14 @@ export default function RelayScreen({ locale }: { locale: SupportedLocale }) {
     refreshing: false,
     error: null,
   });
+  const loadGeneration = useRef(0);
 
   const load = useCallback(async (refreshing = false) => {
-    if (!refreshing) setState((prev) => ({ ...prev, loading: true, error: null }));
+    const generation = ++loadGeneration.current;
+    setState((prev) => ({ ...prev, loading: !refreshing, refreshing, error: null }));
     try {
       const { digests, crashReports } = await loadRelayData();
+      if (loadGeneration.current !== generation) return;
       setState((prev) => ({
         ...prev,
         digests,
@@ -183,6 +186,7 @@ export default function RelayScreen({ locale }: { locale: SupportedLocale }) {
         error: null,
       }));
     } catch (err) {
+      if (loadGeneration.current !== generation) return;
       setState((prev) => ({
         ...prev,
         loading: false,
@@ -194,6 +198,7 @@ export default function RelayScreen({ locale }: { locale: SupportedLocale }) {
 
   useEffect(() => {
     void load();
+    return () => { loadGeneration.current += 1; };
   }, [load]);
 
   return (
