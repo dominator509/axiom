@@ -53,6 +53,30 @@ describe('mobile F-89 locale endpoints', () => {
     }
   });
 
+  it('requires the resolved locale and source to agree with stored preferences', () => {
+    const valid = [
+      snapshot,
+      { ...snapshot, locale: 'es', source: 'org', userLocale: null, orgLocale: 'es' },
+      { ...snapshot, locale: 'ja', source: 'accept-language', userLocale: null, orgLocale: null },
+      { ...snapshot, locale: 'en', source: 'default', userLocale: null, orgLocale: null },
+    ];
+    for (const value of valid) expect(parseUiLocaleSnapshot(value)).toMatchObject(value);
+    expect(parseUiLocaleSnapshot({ ...snapshot, locale: 'de-DE', orgLocale: 'es-ES' }))
+      .toMatchObject(snapshot);
+    const inconsistent = [
+      { ...snapshot, locale: 'ja' },
+      { ...snapshot, userLocale: null },
+      { ...snapshot, source: 'org', locale: 'es' },
+      { ...snapshot, source: 'org', userLocale: null, locale: 'ja' },
+      { ...snapshot, source: 'org', userLocale: null, orgLocale: null },
+      { ...snapshot, source: 'accept-language', userLocale: null },
+      { ...snapshot, source: 'default', orgLocale: null },
+    ];
+    for (const value of inconsistent) {
+      expect(() => parseUiLocaleSnapshot(value)).toThrow('inconsistent ui locale');
+    }
+  });
+
   it('loads the persisted mobile locale', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: snapshot }), { status: 200 }));
     await expect(getUiLocale()).resolves.toMatchObject({ locale: 'de', userLocale: 'de', orgLocale: 'es' });

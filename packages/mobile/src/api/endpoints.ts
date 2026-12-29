@@ -412,11 +412,18 @@ export function parseUiLocaleSnapshot(value: unknown): UiLocaleSnapshot {
     || supportedRaw.some(item => typeof item !== 'string' || !SUPPORTED_LOCALES.includes(item as SupportedLocale))) {
     throw new Error('response shape: invalid supported ui locales');
   }
+  const userLocale = parseOptional('userLocale');
+  const orgLocale = parseOptional('orgLocale');
+  if ((source === 'user' && userLocale !== locale)
+    || (source === 'org' && (userLocale !== null || orgLocale !== locale))
+    || ((source === 'accept-language' || source === 'default') && (userLocale !== null || orgLocale !== null))) {
+    throw new Error('response shape: inconsistent ui locale');
+  }
   return {
     locale,
     source,
-    userLocale: parseOptional('userLocale'),
-    orgLocale: parseOptional('orgLocale'),
+    userLocale,
+    orgLocale,
     supportedLocales: supportedRaw as SupportedLocale[],
     canSetOrg: value['canSetOrg'] === true,
   };
