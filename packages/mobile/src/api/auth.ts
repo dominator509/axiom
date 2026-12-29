@@ -25,7 +25,8 @@ export interface AuthSession {
 /** Parse a Better Auth user object, throwing when the shape is unusable. */
 export function parseSessionUser(value: unknown): SessionUser {
   const record = (value ?? {}) as Record<string, unknown>;
-  if (typeof record['id'] !== 'string' || typeof record['email'] !== 'string') {
+  if (typeof record['id'] !== 'string' || !record['id'].trim()
+    || typeof record['email'] !== 'string' || !record['email'].trim()) {
     throw new Error('sign-in response missing user.id or user.email');
   }
   return {
@@ -48,7 +49,7 @@ export async function signIn(email: string, password: string): Promise<SignInRes
     body: { email, password },
   });
   const record = (body ?? {}) as Record<string, unknown>;
-  if (typeof record['token'] !== 'string') {
+  if (typeof record['token'] !== 'string' || !record['token'].trim()) {
     throw new Error('sign-in response missing token');
   }
   return {
