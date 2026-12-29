@@ -444,13 +444,16 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
 
   const retry = useCallback(() => setReloadKey(key => key + 1), []);
   const selectModel = useCallback((modelId: string) => {
-    if (uploadIntent.current) return;
+    if (uploadIntent.current || modelId === selectedModelId) return;
+    setDataLoading(true);
+    setRecords([]);
+    setStatuses([]);
     setSelectedModelId(modelId);
     setDraft(newConsentDraft());
     setSelectedDocument(null);
     setUploadError(null);
     setUploadMessage(null);
-  }, []);
+  }, [selectedModelId]);
   const changeDraft = useCallback((field: keyof ConsentRecordDraft, value: string) => {
     setDraft(current => field === 'docKind'
       ? { ...current, docKind: value as ConsentDocKind }
