@@ -41,6 +41,18 @@ describe('mobile F-89 locale endpoints', () => {
     expect(() => parseUiLocaleSnapshot({ ...snapshot, locale: 'fr' })).toThrow('unsupported ui locale');
   });
 
+  it('rejects duplicated locale choices while allowing any complete ordering', () => {
+    const locales = [...snapshot.supportedLocales];
+    expect(parseUiLocaleSnapshot({ ...snapshot, supportedLocales: [...locales].reverse() }).supportedLocales)
+      .toEqual([...locales].reverse());
+    for (let i = 0; i < locales.length; i += 1) {
+      const duplicated = [...locales];
+      duplicated[i] = locales[(i + 1) % locales.length]!;
+      expect(() => parseUiLocaleSnapshot({ ...snapshot, supportedLocales: duplicated }), locales[i])
+        .toThrow('invalid supported ui locales');
+    }
+  });
+
   it('loads the persisted mobile locale', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: snapshot }), { status: 200 }));
     await expect(getUiLocale()).resolves.toMatchObject({ locale: 'de', userLocale: 'de', orgLocale: 'es' });
