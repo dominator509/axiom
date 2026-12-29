@@ -406,7 +406,10 @@ export function parseUiLocaleSnapshot(value: unknown): UiLocaleSnapshot {
     return parsed;
   };
   const supportedRaw = value['supportedLocales'];
-  if (!Array.isArray(supportedRaw) || supportedRaw.length !== SUPPORTED_LOCALES.length || supportedRaw.some(item => typeof item !== 'string' || !SUPPORTED_LOCALES.includes(item as SupportedLocale))) {
+  if (!Array.isArray(supportedRaw)
+    || supportedRaw.length !== SUPPORTED_LOCALES.length
+    || new Set(supportedRaw).size !== SUPPORTED_LOCALES.length
+    || supportedRaw.some(item => typeof item !== 'string' || !SUPPORTED_LOCALES.includes(item as SupportedLocale))) {
     throw new Error('response shape: invalid supported ui locales');
   }
   return {
