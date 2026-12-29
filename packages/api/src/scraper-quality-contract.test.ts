@@ -316,6 +316,13 @@ describe('authenticated scraper result projection', () => {
     expect(JSON.stringify(result)).not.toContain('provider secret');
   });
 
+  it('reports a mixed observed and unobserved competitor result as partial', () => {
+    const result = projectScrapeResult('competitor', {
+      results: [{ followers: 12 }, { followers: null, posts: null }],
+    });
+    expect(result).toMatchObject({ state: 'partial', observedProfiles: 1, failedProfiles: 0 });
+  });
+
   it('distinguishes empty, all-failed, malformed and unavailable results', () => {
     expect(projectScrapeResult('competitor', { results: [] }).state).toBe('empty');
     expect(projectScrapeResult('competitor', { results: [{ error: 'no access' }] }).state).toBe('failed');

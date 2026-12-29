@@ -149,7 +149,7 @@ export function projectScrapeResult(kind: ScrapeResultKind, value: unknown): Scr
   let state: ScrapeResultView['state'];
   if (observedProfiles === 0 && failedProfiles === projections.length) state = 'failed';
   else if (observedProfiles === 0) state = 'empty';
-  else if (failedProfiles > 0 || truncated) state = 'partial';
+  else if (failedProfiles > 0 || observedProfiles < projections.length || truncated) state = 'partial';
   else state = 'completed';
 
   return { kind, state, profiles, observedProfiles, failedProfiles, totalItems, missingCount: missingCount(raw) };
