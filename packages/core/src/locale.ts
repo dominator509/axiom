@@ -1459,6 +1459,7 @@ export const MESSAGE_KEYS = [
   'mobile.dashboardLoadFailed',
   'mobile.greeting',
   'mobile.relayLoading',
+  'mobile.relayLoadFailed',
   'mobile.relayEyebrow',
   'mobile.relayTitle',
   'mobile.relaySubtitle',

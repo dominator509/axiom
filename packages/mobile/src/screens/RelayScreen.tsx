@@ -23,6 +23,7 @@ interface RelayScreenState {
 /** The product contract renders timestamps in UTC; the calendar format follows
  * the selected interface locale. */
 const UTC_DATE_TIME: Intl.DateTimeFormatOptions = { timeZone: 'UTC' };
+const RELAY_LOAD_ERROR = 'mobile.relayLoadFailed';
 
 export interface RelayViewProps {
   locale: SupportedLocale;
@@ -79,7 +80,7 @@ export function RelayView({
       <Text style={styles.eyebrow}>{t('mobile.relayEyebrow')}</Text>
       <Text style={styles.title}>{t('mobile.relayTitle')}</Text>
       <Text style={styles.subtitle}>{t('mobile.relaySubtitle')}</Text>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <Text style={styles.error} accessibilityRole="alert">{error === RELAY_LOAD_ERROR ? t(RELAY_LOAD_ERROR) : error}</Text> : null}
 
       <Text style={styles.sectionTitle}>{t('mobile.incidents')}</Text>
       <View style={styles.card}>
@@ -157,8 +158,12 @@ export function RelayView({
  * Uses the session's confirmed interface locale for the Relay surface.
  */
 export async function loadRelayData() {
-  const [digests, crashReports] = await Promise.all([getDigests(), getCrashReports()]);
-  return { digests: digests.data, crashReports: crashReports.data };
+  try {
+    const [digests, crashReports] = await Promise.all([getDigests(), getCrashReports()]);
+    return { digests: digests.data, crashReports: crashReports.data };
+  } catch {
+    throw new Error(RELAY_LOAD_ERROR);
+  }
 }
 
 export default function RelayScreen({ locale }: { locale: SupportedLocale }) {
