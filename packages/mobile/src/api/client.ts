@@ -233,6 +233,7 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
     res,
     AXIOM_JSON_RESPONSE_MAX_BYTES,
     'mobile API response',
+    timeoutMs,
   );
   let body: unknown = null;
   if (raw.length > 0) {

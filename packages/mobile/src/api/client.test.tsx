@@ -188,6 +188,28 @@ describe('apiFetch', () => {
     }
   });
 
+  it('times out when response headers arrive but the body stalls', async () => {
+    vi.useFakeTimers();
+    let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+    try {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) { streamController = controller; },
+      });
+      fetchMock.mockResolvedValueOnce(new Response(stream));
+      let settled = false;
+      const outcome = apiFetch('/api/v1/digests', { timeoutMs: 25 }).then(
+        () => { settled = true; return null; },
+        (error: unknown) => { settled = true; return error; },
+      );
+      await vi.advanceTimersByTimeAsync(26);
+      expect(settled).toBe(true);
+      expect(await outcome).toMatchObject({ message: expect.stringContaining('timed out') });
+    } finally {
+      try { streamController?.close(); } catch { /* The timed-out reader may have cancelled it. */ }
+      vi.useRealTimers();
+    }
+  });
+
   it('preserves an explicit BFF mutation intent key', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ success: true }));
 
