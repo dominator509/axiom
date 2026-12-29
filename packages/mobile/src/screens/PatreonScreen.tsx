@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -95,6 +95,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
     actionMessage: null,
     busy: null,
   });
+  const communityLoadGeneration = useRef(0);
   const managePatreon = useMemo(() => canManagePatreon(user.role), [user.role]);
 
   useEffect(() => {
@@ -102,6 +103,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
   }, []);
 
   const loadCommunity = useCallback(async (modelId: string): Promise<boolean> => {
+    const generation = ++communityLoadGeneration.current;
     setState(prev => ({
       ...prev,
       selectedModelId: modelId,
@@ -114,6 +116,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
     }));
     try {
       const connections = await getSocialConnections(modelId);
+      if (generation !== communityLoadGeneration.current) return false;
       const connection = connections.find(item => item.platform === 'patreon') ?? null;
       if (!connection) {
         setState(prev => ({ ...prev, communityLoading: false, connectionId: null }));
@@ -125,6 +128,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
         getPatreonData(connection.id, 'members'),
         getPatreonData(connection.id, 'posts'),
       ]);
+      if (generation !== communityLoadGeneration.current) return false;
       setState(prev => ({
         ...prev,
         communityLoading: false,
@@ -134,6 +138,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
       }));
       return true;
     } catch {
+      if (generation !== communityLoadGeneration.current) return false;
       setState(prev => ({
         ...prev,
         communityLoading: false,
@@ -164,6 +169,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
 
   useEffect(() => {
     void loadModels();
+    return () => { communityLoadGeneration.current += 1; };
   }, [loadModels]);
 
   async function openPatreonAuthorize() {
