@@ -34,11 +34,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const session = await getSession();
   const email = session?.user?.email ?? 'operator';
   const role = session?.user?.role;
-  let uiLocale: string = session ? 'en' : await getRequestLocale();
+  let uiLocale: string | undefined;
   if (session?.user?.orgId) {
-    try { uiLocale = (await api.uiLocale.get()).data.locale; } catch { /* keep the safe fallback */ }
+    try { uiLocale = (await api.uiLocale.get()).data.locale; } catch { /* use the request fallback */ }
   }
-  const locale = normalizeLocale(uiLocale) ?? 'en';
+  const locale = normalizeLocale(uiLocale ?? await getRequestLocale()) ?? 'en';
   const copy = new LocaleCatalog(CATALOGS);
   const t = brandCopy(copy, locale, brand);
   const roleKeys: Record<string, string> = {
