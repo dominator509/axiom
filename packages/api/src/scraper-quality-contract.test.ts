@@ -356,6 +356,28 @@ describe('authenticated scraper result projection', () => {
     expect(JSON.stringify(failed)).not.toContain('stack trace');
   });
 
+  it.each(['partial', 'failed'] as const)(
+    'does not promote a persisted %s run to a completed nested result', (state) => {
+      const result = projectScrapeRun({
+        id: 'synthetic-run', modelId: 'synthetic-model', kind: 'competitor', state,
+        result: { results: [{ followers: 2 }, { display_name: 'Synthetic profile' }] },
+        createdAt: '2026-01-01T00:00:00Z',
+      });
+      expect(result.state).toBe(state);
+      expect(result.result?.state).toBe(state);
+      expect(result.result?.profiles[1]?.displayName).toBe('Synthetic profile');
+    },
+  );
+
+  it('keeps stricter projected failure and successful completed results intact', () => {
+    const base = { id: 'synthetic-run', modelId: 'synthetic-model', kind: 'competitor' as const,
+      createdAt: '2026-01-01T00:00:00Z' };
+    expect(projectScrapeRun({ ...base, state: 'partial', result: { results: [{ error: 'synthetic' }] } }).result?.state)
+      .toBe('failed');
+    expect(projectScrapeRun({ ...base, state: 'completed', result: { results: [{ followers: 0 }] } }).result?.state)
+      .toBe('completed');
+  });
+
   it('preserves a persisted partial state at the authenticated boundary', () => {
     const partial = projectScrapeRun({
       id: 'r3',
