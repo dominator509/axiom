@@ -113,6 +113,17 @@ describe('F-89 preference precedence', () => {
 });
 
 describe('F-89 catalog completeness', () => {
+  it('provides localized unconfirmed-sharing guidance in every launch locale', () => {
+    const expected = {
+      en: 'The change could not be confirmed. Reopen the dashboard before trying again.',
+      es: 'No se pudo confirmar el cambio. Vuelve a abrir el panel antes de intentarlo de nuevo.',
+      ja: '変更を確認できませんでした。もう一度試す前にダッシュボードを開き直してください。',
+      it: 'Impossibile confermare la modifica. Riapri la dashboard prima di riprovare.',
+      'pt-BR': 'Não foi possível confirmar a alteração. Abra o painel novamente antes de tentar outra vez.',
+      de: 'Die Änderung konnte nicht bestätigt werden. Öffne das Dashboard erneut, bevor du es noch einmal versuchst.',
+    } as const;
+    for (const locale of SUPPORTED_LOCALES) expect(CATALOGS[locale]['mobile.viralUpdateUnconfirmed']).toBe(expected[locale]);
+  });
   it('preserves brand interpolation and distinct retry and review-bundle copy in every locale', () => {
     for (const locale of SUPPORTED_LOCALES) {
       expect(CATALOGS[locale]['network.socialConnectionsDescription']).toContain('{productName}');

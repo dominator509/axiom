@@ -1433,6 +1433,7 @@ export const MESSAGE_KEYS = [
   'mobile.privateWorkspace',
   'mobile.orgSettings',
   'mobile.viralSharing',
+  'mobile.viralUpdateUnconfirmed',
   'mobile.viralSharingHint',
   'mobile.publishingEnabled',
   'mobile.publishingHint',
