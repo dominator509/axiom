@@ -48,7 +48,11 @@ function AppContent() {
         if (!mounted) return;
         setUser(session?.user ?? null);
         void getUiLocale().then((snapshot) => {
-          if (mounted && localeOwner.active !== false && !localeOwner.current && !localeOwner.confirmedSnapshot) setLocale(snapshot.locale);
+          if (mounted && localeOwner.active !== false && !localeOwner.current && !localeOwner.confirmedSnapshot) {
+            localeOwner.confirmedSnapshot = snapshot;
+            localeOwner.listeners?.forEach(listener => listener());
+            setLocale(snapshot.locale);
+          }
         }).catch(() => undefined);
       })
       .finally(() => {
@@ -65,7 +69,11 @@ function AppContent() {
     setLocaleOwner(nextOwner);
     setLocale('en');
     void getUiLocale().then((snapshot) => {
-      if (nextOwner.active !== false && !nextOwner.current && !nextOwner.confirmedSnapshot) setLocale(snapshot.locale);
+      if (nextOwner.active !== false && !nextOwner.current && !nextOwner.confirmedSnapshot) {
+        nextOwner.confirmedSnapshot = snapshot;
+        nextOwner.listeners?.forEach(listener => listener());
+        setLocale(snapshot.locale);
+      }
     }).catch(() => undefined);
     setUser(nextUser);
     setTab('dashboard');
