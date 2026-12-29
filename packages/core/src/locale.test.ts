@@ -238,6 +238,16 @@ describe('F-89 fallback and diagnostics', () => {
     expect(events).toContainEqual({ type: 'missing_translation', key: 'nav.calendar', locale: 'es' });
   });
 
+  it('treats inherited property names as missing translation keys', () => {
+    const events: DiagnosticEvent[] = [];
+    const { catalog, copy } = catalogWith((event) => events.push(event));
+    Object.setPrototypeOf(copy.es, { 'inherited.key': 'not a translation' });
+    for (const key of ['constructor', 'toString', 'inherited.key']) {
+      expect(catalog.t('es', key)).toBe('');
+      expect(events).toContainEqual({ type: 'missing_key', key, locale: 'es' });
+    }
+  });
+
   it('emits missing_key for a key present in no catalog', () => {
     const events: DiagnosticEvent[] = [];
     const { catalog } = catalogWith((e) => events.push(e));
