@@ -47,6 +47,30 @@ describe('bounded HTTP response readers', () => {
     );
   });
 
+  it.each([
+    ['invalid', 'invalid content length'],
+    ['3', 'exceeds the maximum supported size'],
+  ])('cancels the unread response when Content-Length is rejected (%s)', async (length, error) => {
+    const cancel = vi.fn(() => new Promise<void>(() => undefined));
+    const response = new Response(new ReadableStream({ cancel }), {
+      headers: { 'content-length': length },
+    });
+
+    await expect(readBoundedResponseBytes(response, 2, 'test response')).rejects.toThrow(error);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('preserves the size error if transport cancellation rejects', async () => {
+    const cancel = vi.fn().mockRejectedValue(new Error('synthetic cancel failure'));
+    const response = new Response(new ReadableStream({ cancel }), {
+      headers: { 'content-length': '3' },
+    });
+    await expect(readBoundedResponseBytes(response, 2, 'test response')).rejects.toThrow(
+      'test response exceeds the maximum supported size of 2 bytes',
+    );
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it('cancels a chunked response once it crosses the byte ceiling', async () => {
     let cancelled = false;
     const response = {
