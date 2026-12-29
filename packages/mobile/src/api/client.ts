@@ -24,7 +24,7 @@ export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 export function resolveBaseUrl(): string {
   const configured = typeof process !== 'undefined' ? process.env.EXPO_PUBLIC_API_URL : undefined;
   if (configured && configured.trim().length > 0) {
-    return configured.replace(/\/+$/, '');
+    return configured.trim().replace(/\/+$/, '');
   }
   return DEFAULT_API_BASE_URL;
 }
