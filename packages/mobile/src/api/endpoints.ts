@@ -296,6 +296,10 @@ export function parseMobileConsentRecord(value: unknown): MobileConsentRecord {
     if (typeof current !== 'string' || current.length > 80) throw new Error(`response shape: consent ${key} must be a timestamp or null`);
     return current;
   };
+  const parsedExpiresAt = optionalTimestamp('expiresAt', expiresAt);
+  if (parsedExpiresAt !== null && !Number.isFinite(Date.parse(parsedExpiresAt))) {
+    throw new Error('response shape: consent expiresAt must be a valid timestamp or null');
+  }
   if (typeof value['granted'] !== 'boolean' || typeof value['hasDocument'] !== 'boolean') {
     throw new Error('response shape: consent grant/document state must be boolean');
   }
@@ -308,7 +312,7 @@ export function parseMobileConsentRecord(value: unknown): MobileConsentRecord {
     docKind: boundedText(value['docKind'], 'unknown', 100),
     granted: value['granted'],
     grantedAt: optionalTimestamp('grantedAt', grantedAt),
-    expiresAt: optionalTimestamp('expiresAt', expiresAt),
+    expiresAt: parsedExpiresAt,
     revokedAt: optionalTimestamp('revokedAt', revokedAt),
     validFrom,
     validTo: typeof validTo === 'string' ? validTo : null,

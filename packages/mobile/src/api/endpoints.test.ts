@@ -183,6 +183,22 @@ describe('mobile F-87 consent endpoints', () => {
     expect(JSON.stringify(parsed)).not.toContain('private-');
   });
 
+  it('rejects an unparseable expiry rather than treating consent as current', () => {
+    for (const expiresAt of ['', 'not-a-timestamp']) {
+      expect(() => parseMobileConsentRecord({ ...record, expiresAt })).toThrow('consent expiresAt');
+    }
+    expect(parseMobileConsentRecord({ ...record, expiresAt: '2026-12-31T23:59:59.999Z' }).expiresAt)
+      .toBe('2026-12-31T23:59:59.999Z');
+    expect(parseMobileConsentRecord({ ...record, expiresAt: null }).expiresAt).toBeNull();
+  });
+
+  it('propagates an invalid expiry from the consent records endpoint', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+      data: [{ ...record, expiresAt: 'not-a-timestamp' }],
+    }), { status: 200 }));
+    await expect(getConsentRecords('synthetic-model')).rejects.toThrow('consent expiresAt');
+  });
+
   it('rejects incomplete grant state and normalizes the publish preflight shape', () => {
     expect(() => parseMobileConsentRecord({ ...record, hasDocument: 'yes' })).toThrow('grant/document state');
     expect(parseMobileConsentStatus({ platform: 'instagram', ok: false, missing: ['2257', 'platform_consent:instagram'] }))
