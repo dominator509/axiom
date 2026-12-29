@@ -87,6 +87,13 @@ describe('encodeCursor / decodeCursor', () => {
     );
   });
 
+  it('rejects decoded JSON values other than an exact two-element array', () => {
+    for (const value of ['ab', ['sort', 'id', 'extra'], { value: 'sort', id: 'id' }]) {
+      const cursor = Buffer.from(JSON.stringify(value)).toString('base64url');
+      expect(decodeCursor(cursor)).toBeNull();
+    }
+  });
+
   it('returns null for garbage cursors (never throws)', () => {
     expect(decodeCursor(undefined)).toBeNull();
     expect(decodeCursor(null)).toBeNull();
@@ -109,6 +116,11 @@ describe('parseCursor', () => {
     const { limit, cursor } = parseCursor(makeCtx('cursor=abc'), 50, 200);
     expect(limit).toBe(50);
     expect(cursor).toBeNull(); // 'abc' is not a valid base64url JSON pair
+  });
+
+  it('treats a JSON string cursor as missing at the request boundary', () => {
+    const malformed = Buffer.from(JSON.stringify('ab')).toString('base64url');
+    expect(parseCursor(makeCtx(`cursor=${malformed}`)).cursor).toBeNull();
   });
 
   it('clamps limit to max', () => {
