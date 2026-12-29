@@ -112,6 +112,21 @@ it('renders YouTube channel operations only from the connection capability manif
   expect(html).not.toContain('Delete caption track');
 });
 
+it('names the YouTube operations group in each supported interface language', () => {
+  const labels = {
+    en: 'Community actions', es: 'Acciones de comunidad', ja: 'コミュニティ操作',
+    it: 'Azioni community', 'pt-BR': 'Ações da comunidade', de: 'Community-Aktionen',
+  } as const;
+  for (const [locale, label] of Object.entries(labels)) {
+    const html = renderToStaticMarkup(
+      <LocaleProvider initialLocale={locale as keyof typeof labels}>
+        <ProviderOperationsPanel modelId="model-1" connectionId="connection-1" capabilities={['youtube.playlists.read']} />
+      </LocaleProvider>,
+    );
+    expect(html, locale).toContain(`role="group" aria-label="${label} — YouTube"`);
+  }
+});
+
 it('does not render an operation surface when no provider operations were granted', () => {
   const html = renderToStaticMarkup(
     <LocaleProvider initialLocale="en">

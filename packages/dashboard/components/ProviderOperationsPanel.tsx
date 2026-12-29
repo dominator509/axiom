@@ -344,7 +344,7 @@ export default function ProviderOperationsPanel({
           <button type="submit" disabled={busy}>{t('network.sendMessage')}</button>
         </form>
       )}
-      {hasYoutube && <div className="stack" aria-label="YouTube operations">
+      {hasYoutube && <div className="stack" role="group" aria-label={`${t('network.providerOperations')} — YouTube`}>
         {youtubeOperations.includes('youtube.playlists.read') && <button type="button" disabled={busy} onClick={() => void runYouTubeOperation({ type: 'youtube.playlists.read', limit: 50 })}>
           {t('network.youtubeLoadPlaylists')}
         </button>}
