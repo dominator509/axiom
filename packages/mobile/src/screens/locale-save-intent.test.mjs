@@ -215,10 +215,10 @@ test('sign-in locale seeds the new session owner and notifies the dashboard', as
   const oldOwner = createLocaleIntentOwner();
   let nextOwner, observed = null, current = 'en';
   const read = Promise.resolve({ locale: 'ja' });
-  const handleAuthed = new Function('localeOwner','invalidateLocaleIntentOwner','createLocaleIntentOwner','setLocaleOwner','setLocale','getUiLocale','setUser','setTab', code + '; return handleAuthed;')(
+  const handleAuthed = new Function('localeOwner','invalidateLocaleIntentOwner','createLocaleIntentOwner','setLocaleOwner','setLocale','getUiLocale','setUser','setTab','deviceUiLocale', code + '; return handleAuthed;')(
     oldOwner, invalidateLocaleIntentOwner, createLocaleIntentOwner,
     owner => { nextOwner = owner; subscribeLocaleIntent(owner, () => { observed = owner.confirmedSnapshot ?? null; }); },
-    locale => { current = locale; }, () => read, () => {}, () => {},
+    locale => { current = locale; }, () => read, () => {}, () => {}, () => 'en',
   );
   handleAuthed({ id: 'synthetic' });
   await read; await Promise.resolve();
@@ -237,9 +237,9 @@ test('a late sign-in locale cannot seed an invalidated session owner', async () 
   const oldOwner = createLocaleIntentOwner();
   let nextOwner, resolve, current = 'en';
   const read = new Promise(r => { resolve = r; });
-  const handleAuthed = new Function('localeOwner','invalidateLocaleIntentOwner','createLocaleIntentOwner','setLocaleOwner','setLocale','getUiLocale','setUser','setTab', code + '; return handleAuthed;')(
+  const handleAuthed = new Function('localeOwner','invalidateLocaleIntentOwner','createLocaleIntentOwner','setLocaleOwner','setLocale','getUiLocale','setUser','setTab','deviceUiLocale', code + '; return handleAuthed;')(
     oldOwner, invalidateLocaleIntentOwner, createLocaleIntentOwner,
-    owner => { nextOwner = owner; }, locale => { current = locale; }, () => read, () => {}, () => {},
+    owner => { nextOwner = owner; }, locale => { current = locale; }, () => read, () => {}, () => {}, () => 'en',
   );
   handleAuthed({ id: 'synthetic' });
   invalidateLocaleIntentOwner(nextOwner);
@@ -248,6 +248,43 @@ test('a late sign-in locale cannot seed an invalidated session owner', async () 
   await read; await Promise.resolve();
   assert.equal(current, 'es');
   assert.equal(nextOwner.confirmedSnapshot, null);
+});
+
+test('sign-in uses the device fallback until the authenticated locale arrives', async () => {
+  const appSource = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8');
+  const start = appSource.indexOf('  function handleAuthed(');
+  const end = appSource.indexOf('  function handleSignOut()', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(appSource.slice(start, end), { mode: 'strip' });
+  let resolve, current = 'en';
+  const read = new Promise(r => { resolve = r; });
+  const handleAuthed = new Function('localeOwner','invalidateLocaleIntentOwner','createLocaleIntentOwner','setLocaleOwner','setLocale','getUiLocale','setUser','setTab','deviceUiLocale', code + '; return handleAuthed;')(
+    createLocaleIntentOwner(), invalidateLocaleIntentOwner, createLocaleIntentOwner,
+    () => {}, locale => { current = locale; }, () => read, () => {}, () => {}, () => 'ja',
+  );
+  handleAuthed({ id: 'synthetic' });
+  assert.equal(current, 'ja');
+  resolve({ locale: 'es' });
+  await read; await Promise.resolve();
+  assert.equal(current, 'es');
+});
+
+test('sign-out discards the session locale and restores the device fallback', () => {
+  const appSource = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8');
+  const start = appSource.indexOf('  function handleSignOut()');
+  const end = appSource.indexOf('  if (restoring)', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(appSource.slice(start, end), { mode: 'strip' });
+  const owner = createLocaleIntentOwner();
+  let current = 'es', user = { id: 'synthetic' };
+  const handleSignOut = new Function('localeOwner','invalidateLocaleIntentOwner','createLocaleIntentOwner','setLocaleOwner','setLocale','setUser','setTab','deviceUiLocale', code + '; return handleSignOut;')(
+    owner, invalidateLocaleIntentOwner, createLocaleIntentOwner, () => {}, locale => { current = locale; },
+    value => { user = value; }, () => {}, () => 'ja',
+  );
+  handleSignOut();
+  assert.equal(owner.active, false);
+  assert.equal(user, null);
+  assert.equal(current, 'ja');
 });
 
 test('startup locale response does not replace an unresolved save intent', async () => {
