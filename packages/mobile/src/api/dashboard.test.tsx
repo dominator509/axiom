@@ -15,7 +15,7 @@ it('keeps permitted panels available for non-owners and preserves partial failur
     response.setHeader('Content-Type', 'application/json');
     if ((path.endsWith('org-settings') && deniedSettings) || (path.endsWith('crash-reports') && failedCrashes)) {
       response.statusCode = path.endsWith('org-settings') ? 403 : 503;
-      response.end(JSON.stringify({ detail: 'panel unavailable' }));
+      response.end(JSON.stringify({ detail: 'synthetic internal detail must not appear' }));
       return;
     }
     const data = path.endsWith('org-settings')
@@ -48,7 +48,8 @@ it('keeps permitted panels available for non-owners and preserves partial failur
     expect(partial.crashReports).toBeNull();
     expect(partial.digests).toEqual([]);
     expect(partial.uiLocale?.locale).toBe('ja');
-    expect(partial.error).toBeTruthy();
+    expect(partial.error).toBe('mobile.dashboardLoadFailed');
+    expect(partial.error).not.toContain('synthetic internal detail');
   } finally {
     if (original === undefined) delete process.env.EXPO_PUBLIC_API_URL;
     else process.env.EXPO_PUBLIC_API_URL = original;
