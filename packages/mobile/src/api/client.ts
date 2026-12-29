@@ -125,6 +125,8 @@ export interface ApiRequestOptions {
   retries?: number;
   /** Maximum time allowed for each network attempt. */
   timeoutMs?: number;
+  /** Validate a successful response before accepting its Set-Cookie header. */
+  validateBeforeCookieCapture?: (body: unknown) => void;
 }
 
 export function createIdempotencyKey(): string {
@@ -221,7 +223,7 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
   }
   if (!res) throw new Error(`network error: ${String(lastError)}`);
 
-  await captureSetCookie(res.headers);
+  if (!options.validateBeforeCookieCapture) await captureSetCookie(res.headers);
 
   const raw = await readBoundedResponseText(
     res,
@@ -239,6 +241,10 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
 
   if (!res.ok) {
     throw new ApiError(extractErrorMessage(body, res.status, raw), res.status, body);
+  }
+  if (options.validateBeforeCookieCapture) {
+    options.validateBeforeCookieCapture(body);
+    await captureSetCookie(res.headers);
   }
   return body as T;
 }

@@ -38,16 +38,7 @@ export function parseSessionUser(value: unknown): SessionUser {
   };
 }
 
-/**
- * POST /api/auth/sign-in/email {email, password}. Better Auth replies with
- * {token, user} and a Set-Cookie header; apiFetch stores the cookie so the
- * session is sent on all subsequent requests.
- */
-export async function signIn(email: string, password: string): Promise<SignInResult> {
-  const body = await apiFetch<unknown>('/api/auth/sign-in/email', {
-    method: 'POST',
-    body: { email, password },
-  });
+function parseSignInResult(body: unknown): SignInResult {
   const record = (body ?? {}) as Record<string, unknown>;
   if (typeof record['token'] !== 'string' || !record['token'].trim()) {
     throw new Error('sign-in response missing token');
@@ -56,6 +47,16 @@ export async function signIn(email: string, password: string): Promise<SignInRes
     token: record['token'],
     user: parseSessionUser(record['user']),
   };
+}
+
+/** Validate the sign-in response before accepting its session cookie. */
+export async function signIn(email: string, password: string): Promise<SignInResult> {
+  const body = await apiFetch<unknown>('/api/auth/sign-in/email', {
+    method: 'POST',
+    body: { email, password },
+    validateBeforeCookieCapture: value => { parseSignInResult(value); },
+  });
+  return parseSignInResult(body);
 }
 
 /** POST /api/auth/sign-out — clears the server session and local cookie. */
