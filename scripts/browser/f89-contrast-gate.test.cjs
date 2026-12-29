@@ -1,0 +1,11 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {assess} = require('./f89-contrast-gate.cjs');
+const good = {state:'pass',worstRatio:5,minimum:4.5};
+test('measured passing samples pass',()=>assert.equal(assess([good]).ok,true));
+test('below-threshold sample fails',()=>assert.equal(assess([good,{state:'fail',worstRatio:1,minimum:4.5}]).ok,false));
+test('unknown sample fails',()=>assert.equal(assess([good,{state:'unknown'}]).ok,false));
+test('empty result and forged pass fail closed',()=>{assert.equal(assess([]).ok,false);assert.equal(assess([{state:'pass',worstRatio:1,minimum:4.5}]).ok,false)});
+test('unrecognized exception fails closed',()=>assert.equal(assess([good,{state:'false-positive'}]).ok,false));
+test('only the reviewed wordmark overlap is excluded',()=>{const overlap={state:'false-positive',index:1,element:'strong.brand-wordmark > span.brand-copy > a.brand > aside.sidebar',reason:'adjacent wordmark glyphs overlap sampled rect; preserved visual evidence'};assert.equal(assess([good,overlap]).ok,true);assert.equal(assess([good,{...overlap,index:2}]).ok,false)});

@@ -145,7 +145,14 @@ describe('migration assets (0000_initial.sql + 0001_model_network_configs.sql)',
     expect(runner).toContain("TO axiom_app'");
     // Database selection must be an option, not a positional argument before
     // -c: native Windows psql otherwise silently ignores the ledger query.
-    expect(runner.match(/-d "\$MIGRATOR_DATABASE_URL"/g)).toHaveLength(4);
+    const commands = runner.replace(/\\\r?\n/g, ' ').split(/\r?\n/)
+      .filter((line) => !/^\s*#/.test(line) && /(?:^|[|]|\$\()\s*psql\s/.test(line));
+    const hasDatabaseOption = (line: string) => /\bpsql\b(?:(?!\s-c(?:\s|$)).)*\s-d\s+"\$MIGRATOR_DATABASE_URL"(?=\s|$)/.test(line);
+    expect(commands.length).toBeGreaterThan(0);
+    for (const command of commands) expect(hasDatabaseOption(command), command).toBe(true);
+    expect(hasDatabaseOption('psql "$MIGRATOR_DATABASE_URL" -c "SELECT 1"')).toBe(false);
+    expect(hasDatabaseOption('psql -c "SELECT 1" -d "$MIGRATOR_DATABASE_URL"')).toBe(false);
+    expect(hasDatabaseOption('psql -d "$MIGRATOR_DATABASE_URL" -c "SELECT 1"')).toBe(true);
   });
 
   it('reclaims stale worker leases before selecting the next job', () => {

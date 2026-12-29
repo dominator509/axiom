@@ -104,6 +104,13 @@ describe('F-89 preference precedence', () => {
 });
 
 describe('F-89 catalog completeness', () => {
+  it('preserves brand interpolation and distinct retry and review-bundle copy in every locale', () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      expect(CATALOGS[locale]['network.socialConnectionsDescription']).toContain('{productName}');
+      expect(CATALOGS[locale]['review.checkBundleRequest']).toBeTruthy();
+      expect(CATALOGS[locale]['review.checkBundleRequest']).not.toBe(CATALOGS[locale]['review.checkSameRequest']);
+    }
+  });
   it('every launch locale covers every typed key', () => {
     const { catalog } = catalogWith();
     for (const locale of SUPPORTED_LOCALES) {

@@ -30,7 +30,7 @@ vi.mock('./LocaleProvider', () => ({
       'review.requestedPostingTime': 'Requested posting time (optional, your local time)',
       'review.scheduleRequestHelp': 'This is a request for the approver, not a scheduled publication. Leave blank to let them choose. During a repeated daylight-saving hour, the first occurrence is used.',
       'review.savingReviewBundle': 'Saving review bundle…',
-      'review.checkSameRequest': 'Check same request',
+      'review.checkBundleRequest': 'Check same request',
       'review.createReviewBundle': 'Create review bundle',
       'review.openApprovals': 'Open approvals',
     }[key] ?? key),

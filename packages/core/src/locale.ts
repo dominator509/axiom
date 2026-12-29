@@ -829,7 +829,7 @@ export const MESSAGE_KEYS = [
   'review.requestedPostingTime',
   'review.scheduleRequestHelp',
   'review.savingReviewBundle',
-  'review.checkSameRequest',
+  'review.checkBundleRequest',
   'review.createReviewBundle',
   'review.openApprovals',
   'review.transcodeMp4',
