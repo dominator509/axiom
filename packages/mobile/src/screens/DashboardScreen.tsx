@@ -312,10 +312,10 @@ export default function DashboardScreen({ user, onSignOut, onLocaleChange, local
         settings: updated,
         actionMessage: `${t('mobile.viralSharing')} ${updated.viralSharing ? t('mobile.on') : t('mobile.off')}`,
       }));
-    } catch (err) {
+    } catch {
       setState((prev) => ({
         ...prev,
-        error: err instanceof Error ? err.message : String(err),
+        error: t('mobile.viralUpdateUnconfirmed'),
       }));
     } finally {
       setState((prev) => ({ ...prev, togglingViral: false }));

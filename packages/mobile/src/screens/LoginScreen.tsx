@@ -14,6 +14,7 @@ import { signIn, type SessionUser } from '../api/auth';
 import { getUiLocale } from '../api/endpoints';
 import { CATALOGS, LocaleCatalog, type SupportedLocale } from '@axiom/core';
 import { palette, surfaceShadow } from '../theme';
+import { deviceUiLocale } from '../device-ui-locale';
 
 interface LoginScreenProps {
   onAuthed: (user: SessionUser) => void;
@@ -32,7 +33,7 @@ export interface LoginViewProps {
 }
 
 export default function LoginScreen({ onAuthed }: LoginScreenProps) {
-  const [locale, setLocale] = useState<SupportedLocale>('en');
+  const [locale, setLocale] = useState<SupportedLocale>(deviceUiLocale);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);

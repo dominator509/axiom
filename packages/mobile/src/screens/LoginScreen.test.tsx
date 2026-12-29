@@ -45,6 +45,19 @@ it('mounts the default login screen with localized authentication copy', () => {
   expect(html).toContain(catalog.t('en', 'auth.signIn'));
 });
 
+it('uses the device language on the signed-out login screen', () => {
+  const formatter = vi.spyOn(Intl, 'DateTimeFormat').mockReturnValue({
+    resolvedOptions: () => ({ locale: 'ja-JP' }),
+  } as unknown as Intl.DateTimeFormat);
+  try {
+    const html = renderToStaticMarkup(<LoginScreen onAuthed={noop} />);
+    expect(html).toContain(catalog.t('ja', 'auth.welcomeBack'));
+    expect(html).not.toContain(catalog.t('en', 'auth.welcomeBack'));
+  } finally {
+    formatter.mockRestore();
+  }
+});
+
 it('renders the complete login surface in the selected Spanish locale', () => {
   const html = renderView('es');
   expect(html).toContain(catalog.t('es', 'auth.privateCreatorOs'));
