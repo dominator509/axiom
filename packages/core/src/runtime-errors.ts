@@ -33,6 +33,10 @@ export interface InstallRuntimeFailureHandlersOptions {
 /** Keep credentials out of process-level logs. */
 export function redactRuntimeText(value: string): string {
   return value
+    .replace(
+      /((?:authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|password)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/gi,
+      '$1[REDACTED]',
+    )
     .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
     .replace(
       /((?:authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|password)\s*[:=]\s*)[^\s,;]+/gi,
