@@ -11,7 +11,7 @@ import {
 
 import { signOut, type SessionUser } from '../api/auth';
 import { createIdempotencyKey } from '../api/client';
-import { loadDashboard } from '../api/dashboard';
+import { DASHBOARD_LOAD_ERROR, loadDashboard } from '../api/dashboard';
 import {
   generateDigest,
   patchViralSharing,
@@ -125,7 +125,7 @@ export function DashboardView({
         </Pressable>
       </View>
 
-      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+      {error ? <Text style={styles.error} accessibilityRole="alert">{error === DASHBOARD_LOAD_ERROR ? t(DASHBOARD_LOAD_ERROR) : error}</Text> : null}
       {actionMessage ? <Text style={styles.actionMessage} accessibilityLiveRegion="polite">{actionMessage}</Text> : null}
 
       {/* Org settings */}

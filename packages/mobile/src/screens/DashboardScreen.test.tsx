@@ -184,6 +184,19 @@ it('does not describe failed panels as empty or healthy', () => {
   expect(html).toContain(catalog.t('en', 'mobile.language'));
 });
 
+it.each([
+  ['en', 'Some dashboard information could not be loaded.'],
+  ['es', 'No se pudo cargar parte de la información del panel.'],
+  ['ja', 'ダッシュボードの一部の情報を読み込めませんでした。'],
+  ['it', 'Impossibile caricare alcune informazioni della dashboard.'],
+  ['pt-BR', 'Não foi possível carregar algumas informações do painel.'],
+  ['de', 'Einige Dashboard-Informationen konnten nicht geladen werden.'],
+] as const)('localizes a dashboard load failure in %s', (locale, message) => {
+  const html = render({ uiLocale: snapshot(locale), error: 'mobile.dashboardLoadFailed' });
+  expect(html).toContain(message);
+  expect(html).not.toContain('mobile.dashboardLoadFailed');
+});
+
 it('exposes errors and action confirmations as accessible announcements', () => {
   const html = render({ error: 'Synthetic error', actionMessage: 'Synthetic confirmation' });
   expect(html).toMatch(/role="alert"[^>]*>Synthetic error/);

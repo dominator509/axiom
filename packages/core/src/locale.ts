@@ -1454,6 +1454,7 @@ export const MESSAGE_KEYS = [
   'mobile.lastSeen',
   'mobile.crashCount',
   'mobile.language',
+  'mobile.dashboardLoadFailed',
   'mobile.greeting',
   'mobile.relayLoading',
   'mobile.relayEyebrow',
