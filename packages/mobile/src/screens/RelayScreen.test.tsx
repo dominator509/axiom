@@ -148,6 +148,19 @@ it('formats Japanese dates with the selected locale', () => {
   expect(html).toContain(expectedDate);
 });
 
+it.each(['en', 'es', 'ja', 'it', 'pt-BR', 'de'] as const)(
+  'renders unavailable dates without crashing Relay in %s', (locale) => {
+    const html = render({
+      locale,
+      crashReports: [report({ lastSeen: 'not-a-timestamp' })],
+      digests: [digest({ createdAt: 'not-a-timestamp' })],
+    });
+    expect(html.split(catalog.t(locale, 'relay.card.dateUnavailable'))).toHaveLength(3);
+    expect(html).toContain(catalog.t(locale, 'mobile.incidents'));
+    expect(html).toContain(catalog.t(locale, 'mobile.digestCards'));
+  },
+);
+
 it('keeps digest delivery states truthful from the API field', () => {
   const html = render({
     locale: 'en',
