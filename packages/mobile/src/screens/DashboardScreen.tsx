@@ -292,7 +292,7 @@ export default function DashboardScreen({ user, onSignOut, onLocaleChange, local
     }
     setState((prev) => ({
       ...prev, ...loaded,
-      uiLocale: !canAdoptLocale && (intentAtStart || localeIntent.current || localeIntent.confirmedSnapshot !== confirmedAtStart)
+      uiLocale: !canAdoptLocale && (loaded.uiLocale === null || intentAtStart || localeIntent.current || localeIntent.confirmedSnapshot !== confirmedAtStart)
         ? localeIntent.confirmedSnapshot ?? prev.uiLocale ?? loaded.uiLocale : loaded.uiLocale,
       loading: false,
     }));
