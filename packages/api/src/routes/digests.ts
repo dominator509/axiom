@@ -26,15 +26,16 @@ router.post('/digests/generate', async (c) => {
   const orgId = requireOrg(c);
   if (!orgId) return apiError(c, 401, statusTitle(401), 'orgId required');
 
-  const job = await withOrgContext(orgId, (tx) =>
-    enqueueJob(tx, {
+  const job = await withOrgContext(orgId, (tx) => {
+    const week = isoWeekKey();
+    return enqueueJob(tx, {
       orgId,
       queue: 'digest',
       kind: 'digest.weekly',
-      payload: { week: isoWeekKey() },
-      dedupeParts: ['digest.weekly', isoWeekKey()],
-    }),
-  );
+      payload: { week },
+      dedupeParts: ['digest.weekly', week],
+    });
+  });
 
   if (!job) return apiError(c, 409, 'Conflict', 'digest for this week already enqueued');
   return c.json({ success: true, jobId: job.id });

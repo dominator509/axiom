@@ -10,6 +10,7 @@ import { mockState, mockDbFactory } from './test-utils.js';
 vi.mock('@axiom/db', () => mockDbFactory({ relayCard: {}, job: {} }));
 
 import { digestsRouter, isoWeekKey } from './digests.js';
+import { jobDedupeKey } from '@axiom/worker';
 
 const ORG_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -26,10 +27,12 @@ function appWithOrg(orgId: string | null) {
 
 beforeEach(() => {
   mockState.result = [];
+  mockState.insertValues = [];
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 describe('isoWeekKey', () => {
@@ -56,6 +59,26 @@ describe('POST /digests/generate', () => {
     const body = (await res.json()) as any;
     expect(body.success).toBe(true);
     expect(body.jobId).toBe('job-1');
+  });
+
+  it('binds the payload and deduplication key to one week across a UTC boundary', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-08-09T23:59:59.999Z'));
+    const utc = Date.UTC.bind(Date);
+    let weekCalculations = 0;
+    vi.spyOn(Date, 'UTC').mockImplementation((year, month, date) => {
+      const value = utc(year, month, date);
+      weekCalculations += 1;
+      if (weekCalculations === 1) vi.setSystemTime(new Date('2026-08-10T00:00:00.000Z'));
+      return value;
+    });
+    mockState.result = [{ id: 'synthetic-job' }];
+    const res = await appWithOrg(ORG_ID).request('/digests/generate', { method: 'POST' });
+    expect(res.status).toBe(200);
+    expect(mockState.insertValues).toHaveLength(1);
+    const inserted = mockState.insertValues[0] as { payload: { week: string }; dedupeKey: Buffer };
+    expect(inserted.payload.week).toBe('2026-08-03');
+    expect(inserted.dedupeKey).toEqual(jobDedupeKey(['digest.weekly', inserted.payload.week]));
   });
 
   it('returns 409 when the week digest is already enqueued (dedupe hit)', async () => {

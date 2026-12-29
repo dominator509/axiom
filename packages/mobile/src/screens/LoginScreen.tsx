@@ -139,7 +139,7 @@ export function LoginView({
           }}
         />
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         <Pressable
           style={({ pressed }) => [
             styles.button,
@@ -149,6 +149,8 @@ export function LoginView({
           onPress={onSubmit}
           disabled={!canSubmit}
           accessibilityRole="button"
+          accessibilityState={{ disabled: !canSubmit, busy }}
+          aria-busy={busy}
           accessibilityLabel={t('auth.signIn')}
         >
           {busy ? (
