@@ -57,6 +57,38 @@ describe('runtime failure handling', () => {
     });
   });
 
+  it('still exits when fatal log writing fails', () => {
+    const handlers = new Map<RuntimeFailureEvent, (reason: unknown) => void>();
+    const exits: number[] = [];
+    installRuntimeFailureHandlers({
+      service: 'synthetic-worker',
+      process: {
+        once(event, handler) { handlers.set(event, handler); },
+        exit(code): never { exits.push(code); throw new Error(`exit:${code}`); },
+      },
+      write: () => { throw new Error('synthetic log failure'); },
+    });
+
+    expect(() => handlers.get('unhandledRejection')?.(new Error('synthetic fatal'))).toThrow('exit:1');
+    expect(exits).toEqual([1]);
+  });
+
+  it('still exits when the fatal reason cannot be formatted', () => {
+    const handlers = new Map<RuntimeFailureEvent, (reason: unknown) => void>();
+    const exits: number[] = [];
+    installRuntimeFailureHandlers({
+      service: 'synthetic-worker',
+      process: {
+        once(event, handler) { handlers.set(event, handler); },
+        exit(code): never { exits.push(code); throw new Error(`exit:${code}`); },
+      },
+      write: () => { throw new Error('unexpected write'); },
+    });
+    const reason = { toString: () => { throw new Error('synthetic formatting failure'); } };
+    expect(() => handlers.get('uncaughtException')?.(reason)).toThrow('exit:1');
+    expect(exits).toEqual([1]);
+  });
+
   it('uses a development fallback but rejects weak production relay secrets', () => {
     expect(resolveRelaySecret({ NODE_ENV: 'test' })).toBe('axiom-dev-secret');
     expect(() => resolveRelaySecret({ NODE_ENV: 'production', RELAY_SECRET: 'too-short' })).toThrow(
