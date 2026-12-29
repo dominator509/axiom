@@ -49,7 +49,7 @@ export function normalizeLocale(input: string | null | undefined): SupportedLoca
 
   // Language-only fallback.
   const base = parts[0].toLowerCase();
-  return LANGUAGE_ALIASES[base];
+  return Object.prototype.hasOwnProperty.call(LANGUAGE_ALIASES, base) ? LANGUAGE_ALIASES[base] : undefined;
 }
 
 export interface LocalePreferenceInput {

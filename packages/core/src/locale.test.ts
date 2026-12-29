@@ -51,6 +51,14 @@ describe('F-89 locale normalization', () => {
     expect(normalizeLocale('ja-JP')).toBe('ja');
   });
 
+  it('rejects inherited object property names and falls through to valid preferences', () => {
+    expect(normalizeLocale('constructor')).toBeUndefined();
+    expect(normalizeLocale('constructor-US')).toBeUndefined();
+    expect(resolveLocale({ userLocale: 'constructor', orgLocale: 'es' }))
+      .toEqual({ locale: 'es', source: 'org' });
+    expect(pickFromAcceptLanguage('constructor,ja;q=0.9')).toBe('ja');
+  });
+
   it('maps a bare pt to pt-BR and rejects unknown locales', () => {
     expect(normalizeLocale('pt')).toBe('pt-BR');
     expect(normalizeLocale('fr')).toBeUndefined();
