@@ -108,6 +108,24 @@ describe('dashboard session presentation', () => {
     expect(html).toContain('Espacio de trabajo');
   });
 
+  it('uses the browser language for a signed-in user awaiting workspace access', async () => {
+    requestHeaders.mockResolvedValue(new Headers({ 'accept-language': 'ja-JP' }));
+    const html = await render({ id: 'user', email: 'operator@example.invalid', role: 'operator', orgId: null });
+    expect(html).toContain('<html lang="ja">');
+    expect(html).not.toContain('Workspace access pending');
+    expect(html).not.toContain('Primary navigation');
+  });
+
+  it('uses the browser language when the signed-in locale lookup fails', async () => {
+    requestHeaders.mockResolvedValue(new Headers({ 'accept-language': 'ja-JP' }));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/api/v1/ui-locale')) return new Response('', { status: 503 });
+      return new Response(JSON.stringify({ user: { id: 'user', email: 'operator@example.invalid', orgId: 'org', role: 'operator' } }));
+    }));
+    const html = renderToStaticMarkup(await RootLayout({ children: <p>Workspace contents</p> }));
+    expect(html).toContain('<html lang="ja">');
+  });
+
   it('retains the anonymous authentication shell', async () => {
     const html = await render(null);
     expect(html).toContain('Workspace contents');
