@@ -94,6 +94,15 @@ describe('F-89 preference precedence', () => {
     expect(pickFromAcceptLanguage('es;q=1.000,ja;q=0.999')).toBe('es');
     expect(pickFromAcceptLanguage('es;q=oops')).toBeUndefined();
   });
+  it('rejects duplicate quality parameters instead of letting the last one override the first', () => {
+    for (const header of [
+      'es;q=0;q=1,ja;q=0.4',
+      'es;q=oops;q=1,ja;q=0.4',
+      'es;q=0.9;Q=0.8,ja;q=0.4',
+    ]) expect(pickFromAcceptLanguage(header), header).toBe('ja');
+    expect(resolveLocale({ acceptLanguage: 'es;q=0;q=1,ja;q=0.4' }))
+      .toEqual({ locale: 'ja', source: 'accept-language' });
+  });
   it('honors q-weights and header order on ties', () => {
     expect(pickFromAcceptLanguage('es;q=0.4,ja;q=0.9')).toBe('ja');
     expect(pickFromAcceptLanguage('it,de')).toBe('it');

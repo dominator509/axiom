@@ -98,9 +98,15 @@ export function pickFromAcceptLanguage(header: string | null | undefined): Suppo
     .map((part, index) => {
       const [tag, ...params] = part.trim().split(';');
       let quality = 1;
+      let hasQuality = false;
       for (const param of params) {
         const [key, value, ...extra] = param.trim().split('=');
         if (key?.trim().toLowerCase() === 'q') {
+          if (hasQuality) {
+            quality = 0;
+            break;
+          }
+          hasQuality = true;
           // Invalid weights must not outrank a valid language preference.
           const valid = extra.length === 0 && /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(value?.trim() ?? '');
           quality = valid ? Number(value!.trim()) : 0;
