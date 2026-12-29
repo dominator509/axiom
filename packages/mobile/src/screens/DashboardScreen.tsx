@@ -341,17 +341,19 @@ export default function DashboardScreen({ user, onSignOut, onLocaleChange, local
   async function handleGenerateDigest() {
     if (state.generating) return;
     setState((prev) => ({ ...prev, generating: true, actionMessage: null, error: null }));
+    let accepted = false;
     try {
       const result = await generateDigest();
+      accepted = true;
       setState((prev) => ({
         ...prev,
         actionMessage: t('mobile.digestEnqueued', { jobId: result.jobId }),
       }));
       await loadAll();
-    } catch (err) {
+    } catch {
       setState((prev) => ({
         ...prev,
-        error: err instanceof Error ? err.message : String(err),
+        error: t(accepted ? 'mobile.digestRefreshFailed' : 'mobile.digestRequestUnconfirmed'),
       }));
     } finally {
       setState((prev) => ({ ...prev, generating: false }));

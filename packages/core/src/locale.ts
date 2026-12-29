@@ -1450,6 +1450,8 @@ export const MESSAGE_KEYS = [
   'mobile.signOut',
   'mobile.languageSaved',
   'mobile.digestEnqueued',
+  'mobile.digestRequestUnconfirmed',
+  'mobile.digestRefreshFailed',
   'mobile.noMessage',
   'mobile.lastSeen',
   'mobile.crashCount',

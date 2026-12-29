@@ -113,6 +113,28 @@ describe('F-89 preference precedence', () => {
 });
 
 describe('F-89 catalog completeness', () => {
+  it('provides localized unconfirmed-digest guidance in every launch locale', () => {
+    const expected = {
+      en: 'The digest request could not be confirmed. It may still be processing.',
+      es: 'No se pudo confirmar la solicitud del resumen. Es posible que siga procesándose.',
+      ja: 'ダイジェストのリクエストを確認できませんでした。処理が続いている可能性があります。',
+      it: 'Impossibile confermare la richiesta del riepilogo. Potrebbe essere ancora in elaborazione.',
+      'pt-BR': 'Não foi possível confirmar a solicitação do resumo. Ela ainda pode estar em processamento.',
+      de: 'Die Anfrage für die Zusammenfassung konnte nicht bestätigt werden. Sie wird möglicherweise noch verarbeitet.',
+    } as const;
+    for (const locale of SUPPORTED_LOCALES) expect(CATALOGS[locale]['mobile.digestRequestUnconfirmed']).toBe(expected[locale]);
+  });
+  it('provides localized accepted-digest refresh guidance in every launch locale', () => {
+    const expected = {
+      en: 'The digest request was accepted, but the dashboard could not be refreshed.',
+      es: 'Se aceptó la solicitud del resumen, pero no se pudo actualizar el panel.',
+      ja: 'ダイジェストのリクエストは受け付けられましたが、ダッシュボードを更新できませんでした。',
+      it: 'La richiesta del riepilogo è stata accettata, ma non è stato possibile aggiornare la dashboard.',
+      'pt-BR': 'A solicitação do resumo foi aceita, mas não foi possível atualizar o painel.',
+      de: 'Die Anfrage für die Zusammenfassung wurde angenommen, aber das Dashboard konnte nicht aktualisiert werden.',
+    } as const;
+    for (const locale of SUPPORTED_LOCALES) expect(CATALOGS[locale]['mobile.digestRefreshFailed']).toBe(expected[locale]);
+  });
   it('preserves brand interpolation and distinct retry and review-bundle copy in every locale', () => {
     for (const locale of SUPPORTED_LOCALES) {
       expect(CATALOGS[locale]['network.socialConnectionsDescription']).toContain('{productName}');
