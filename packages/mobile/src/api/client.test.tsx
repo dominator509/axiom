@@ -40,6 +40,16 @@ describe('resolveBaseUrl', () => {
     expect(resolveBaseUrl()).toBe('http://localhost:3001');
   });
 
+  it('uses the local default for a whitespace-only API URL', () => {
+    process.env.EXPO_PUBLIC_API_URL = '  \t  ';
+    expect(resolveBaseUrl()).toBe('http://localhost:3001');
+  });
+
+  it('trims surrounding whitespace before removing trailing slashes from the API URL', () => {
+    process.env.EXPO_PUBLIC_API_URL = '  https://bff.axiom.example///  ';
+    expect(resolveBaseUrl()).toBe('https://bff.axiom.example');
+  });
+
   it('uses EXPO_PUBLIC_API_URL when set, stripping trailing slashes', () => {
     process.env.EXPO_PUBLIC_API_URL = 'https://bff.axiom.example/';
     expect(resolveBaseUrl()).toBe('https://bff.axiom.example');
