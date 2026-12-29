@@ -62,14 +62,17 @@ export function installRuntimeFailureHandlers(options: InstallRuntimeFailureHand
   const handle = (event: RuntimeFailureEvent, reason: unknown): void => {
     if (exiting) return;
     exiting = true;
-    options.write({
-      timestamp: new Date().toISOString(),
-      level: 'fatal',
-      event,
-      service: options.service,
-      error: describeRuntimeError(reason),
-    });
-    options.process.exit(1);
+    try {
+      options.write({
+        timestamp: new Date().toISOString(),
+        level: 'fatal',
+        event,
+        service: options.service,
+        error: describeRuntimeError(reason),
+      });
+    } finally {
+      options.process.exit(1);
+    }
   };
 
   options.process.once('uncaughtException', (reason) => handle('uncaughtException', reason));
