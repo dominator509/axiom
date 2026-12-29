@@ -184,6 +184,12 @@ it('does not describe failed panels as empty or healthy', () => {
   expect(html).toContain(catalog.t('en', 'mobile.language'));
 });
 
+it('exposes errors and action confirmations as accessible announcements', () => {
+  const html = render({ error: 'Synthetic error', actionMessage: 'Synthetic confirmation' });
+  expect(html).toMatch(/role="alert"[^>]*>Synthetic error/);
+  expect(html).toMatch(/aria-live="polite"[^>]*>Synthetic confirmation/);
+});
+
 
 it.each(['en', 'es', 'ja', 'it', 'pt-BR', 'de'] as const)(
   'exposes localized dashboard action names and busy state in %s', (locale) => {
