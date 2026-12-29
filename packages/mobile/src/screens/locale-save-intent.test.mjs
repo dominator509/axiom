@@ -340,3 +340,58 @@ test('a failed locale reload retains the last confirmed selection', async () => 
   assert.equal(owner.confirmedSnapshot, confirmed);
   assert.equal(changes, 0);
 });
+
+test('an unconfirmed digest request does not reveal internal error details', async () => {
+  const start = source.indexOf('  async function handleGenerateDigest()');
+  const end = source.indexOf('  async function handleSignOut()', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(source.slice(start, end), { mode: 'strip' });
+  const state = { generating: false, error: null, actionMessage: null };
+  let reloads = 0;
+  const handler = new Function('state', 'setState', 'generateDigest', 'loadAll', 't', code + '; return handleGenerateDigest;')(
+    state, update => Object.assign(state, update(state)),
+    async () => { throw new Error('synthetic internal detail'); },
+    async () => { reloads += 1; }, key => `localized:${key}`,
+  );
+  await handler();
+  assert.equal(state.error, 'localized:mobile.digestRequestUnconfirmed');
+  assert.equal(state.actionMessage, null);
+  assert.equal(state.generating, false);
+  assert.equal(reloads, 0);
+});
+
+test('a confirmed digest request retains its acknowledgement and refreshes the dashboard', async () => {
+  const start = source.indexOf('  async function handleGenerateDigest()');
+  const end = source.indexOf('  async function handleSignOut()', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(source.slice(start, end), { mode: 'strip' });
+  const state = { generating: false, error: null, actionMessage: null };
+  let reloads = 0;
+  const handler = new Function('state', 'setState', 'generateDigest', 'loadAll', 't', code + '; return handleGenerateDigest;')(
+    state, update => Object.assign(state, update(state)),
+    async () => ({ jobId: 'synthetic-job' }), async () => { reloads += 1; },
+    (key, values) => `${key}:${values.jobId}`,
+  );
+  await handler();
+  assert.equal(state.error, null);
+  assert.equal(state.actionMessage, 'mobile.digestEnqueued:synthetic-job');
+  assert.equal(state.generating, false);
+  assert.equal(reloads, 1);
+});
+
+test('a failed refresh does not make an accepted digest request unconfirmed', async () => {
+  const start = source.indexOf('  async function handleGenerateDigest()');
+  const end = source.indexOf('  async function handleSignOut()', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(source.slice(start, end), { mode: 'strip' });
+  const state = { generating: false, error: null, actionMessage: null };
+  const handler = new Function('state', 'setState', 'generateDigest', 'loadAll', 't', code + '; return handleGenerateDigest;')(
+    state, update => Object.assign(state, update(state)),
+    async () => ({ jobId: 'synthetic-job' }), async () => { throw new Error('synthetic refresh detail'); },
+    (key, values) => values ? `${key}:${values.jobId}` : key,
+  );
+  await handler();
+  assert.equal(state.error, 'mobile.digestRefreshFailed');
+  assert.equal(state.actionMessage, 'mobile.digestEnqueued:synthetic-job');
+  assert.equal(state.generating, false);
+});
