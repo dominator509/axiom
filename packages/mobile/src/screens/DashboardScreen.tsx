@@ -125,8 +125,8 @@ export function DashboardView({
         </Pressable>
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {actionMessage ? <Text style={styles.actionMessage}>{actionMessage}</Text> : null}
+      {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
+      {actionMessage ? <Text style={styles.actionMessage} accessibilityLiveRegion="polite">{actionMessage}</Text> : null}
 
       {/* Org settings */}
       {user.role === 'owner' ? <>
