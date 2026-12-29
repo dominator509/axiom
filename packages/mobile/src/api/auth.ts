@@ -80,7 +80,14 @@ export async function getSession(): Promise<AuthSession | null> {
 export async function restoreSession(): Promise<AuthSession | null> {
   try {
     await restoreStoredCookie();
-    return await getSession();
+    const restoredCookie = getStoredCookie();
+    const session = await getSession();
+    // A successful null response is also an expired session. Do not clear a
+    // newer cookie that replaced the one whose session was just checked.
+    if (!session && restoredCookie !== null && getStoredCookie() === restoredCookie) {
+      await clearPersistedCookie();
+    }
+    return session;
   } catch {
     try {
       await clearPersistedCookie();

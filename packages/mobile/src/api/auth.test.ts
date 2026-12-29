@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { restoreSession } from './auth';
-import { clearStoredCookie, getStoredCookie } from './client';
+import { captureSetCookie, clearStoredCookie, getStoredCookie } from './client';
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -66,5 +66,33 @@ describe('restoreSession', () => {
 
     expect(getStoredCookie()).toBeNull();
     expect(removeItem).toHaveBeenCalledWith('axiom.session.cookie');
+  });
+
+  it('clears a stale cookie when the server returns a null session', async () => {
+    installLocalStorage('axiom_session=synthetic-expired');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse(null)));
+
+    await expect(restoreSession()).resolves.toBeNull();
+
+    expect(getStoredCookie()).toBeNull();
+    expect(globalThis.localStorage.getItem('axiom.session.cookie')).toBeNull();
+  });
+
+  it('does not clear a newer cookie when an older null response arrives', async () => {
+    installLocalStorage('axiom_session=synthetic-old');
+    let finishResponse!: (response: Response) => void;
+    let markStarted!: () => void;
+    const started = new Promise<void>(resolve => { markStarted = resolve; });
+    const response = new Promise<Response>(resolve => { finishResponse = resolve; });
+    vi.stubGlobal('fetch', vi.fn(() => { markStarted(); return response; }));
+
+    const restoring = restoreSession();
+    await started;
+    await captureSetCookie(new Headers({ 'set-cookie': 'axiom_session=synthetic-new; Path=/; HttpOnly' }));
+    finishResponse(jsonResponse(null));
+    await expect(restoring).resolves.toBeNull();
+
+    expect(getStoredCookie()).toBe('axiom_session=synthetic-new');
+    expect(globalThis.localStorage.getItem('axiom.session.cookie')).toBe('axiom_session=synthetic-new');
   });
 });
