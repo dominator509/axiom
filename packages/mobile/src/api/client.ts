@@ -43,27 +43,32 @@ export class ApiError extends Error {
 }
 
 let storedCookie: string | null = null;
+let cookieGeneration = 0;
 
 export function getStoredCookie(): string | null {
   return storedCookie;
 }
 
 export function setStoredCookie(cookie: string | null): void {
+  cookieGeneration += 1;
   storedCookie = cookie;
 }
 
 export function clearStoredCookie(): void {
+  cookieGeneration += 1;
   storedCookie = null;
 }
 
 /** Restore the cookie before the authenticated navigation is rendered. */
 export async function restoreStoredCookie(): Promise<void> {
-  storedCookie = await loadSessionCookie();
+  const generation = ++cookieGeneration;
+  const cookie = await loadSessionCookie();
+  if (cookieGeneration === generation) storedCookie = cookie;
 }
 
 /** Clear both the in-memory and persisted session material. */
 export async function clearPersistedCookie(): Promise<void> {
-  storedCookie = null;
+  clearStoredCookie();
   await removeSessionCookie();
 }
 
@@ -81,8 +86,9 @@ export async function captureSetCookie(headers: Headers): Promise<void> {
       .map((cookie) => cookie.split(';', 1)[0]?.trim() ?? '')
       .filter((cookie) => cookie.length > 0 && cookie.includes('='));
     if (cookiePairs.length > 0) {
-      storedCookie = cookiePairs.join('; ');
-      await saveSessionCookie(storedCookie);
+      const cookie = cookiePairs.join('; ');
+      setStoredCookie(cookie);
+      await saveSessionCookie(cookie);
     }
   }
 }
