@@ -104,6 +104,13 @@ it('shows localized server eligibility and consent metadata without private docu
   expect(html).not.toContain('ciphertext');
 });
 
+it('hides prior consent records and statuses while the selected model loads', () => {
+  const html = renderView({ dataLoading: true });
+  expect(html).toContain(catalog.t('en', 'mobile.consent.loadingStatus'));
+  expect(html).not.toContain(catalog.t('en', 'mobile.consent.blocked'));
+  expect(html).not.toContain(catalog.t('en', 'mobile.consent.documentStored'));
+});
+
 it('renders the empty model scope in the selected locale', () => {
   const html = renderView({ models: [], selectedModelId: null, records: [], statuses: [] }, 'es');
   expect(html).toContain(catalog.t('es', 'mobile.consent.noModels'));
