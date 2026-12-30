@@ -17,14 +17,14 @@ describe('runtime failure handling', () => {
   });
 
   it('redacts quoted credential fields without exposing values in messages or stacks', () => {
-    const payload = '{\"password\":\"synthetic pass, with space\",\"access_token\":\"synthetic-token\"}';
+    const payload = '{"password":"synthetic pass, with space","access_token":"synthetic-token"}';
     const details = describeRuntimeError(new Error(payload));
     expect(details.message).not.toContain('synthetic pass');
     expect(details.message).not.toContain('synthetic-token');
     expect(details.stack).not.toContain('synthetic pass');
     expect(details.stack).not.toContain('synthetic-token');
-    expect(redactRuntimeText('password=\"synthetic quoted value\"')).not.toContain('synthetic quoted value');
-    const escaped = JSON.stringify({ password: 'synthetic \"quoted\" value', status: 'safe-status' });
+    expect(redactRuntimeText('password="synthetic quoted value"')).not.toContain('synthetic quoted value');
+    const escaped = JSON.stringify({ password: 'synthetic "quoted" value', status: 'safe-status' });
     const sanitized = redactRuntimeText(escaped);
     expect(sanitized).not.toContain('synthetic');
     expect(sanitized).toContain('safe-status');
