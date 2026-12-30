@@ -11,8 +11,8 @@ const code = stripTypeScriptTypes(source.slice(start, end), { mode: 'strip' });
 
 function fixture(locked = false) {
   const state = { selected: 'synthetic-a', loading: false, records: ['synthetic-a-record'], statuses: ['synthetic-a-status'] };
-  const select = new Function('useCallback', 'uploadIntent', 'selectedModelId', 'setSelectedModelId', 'setDataLoading', 'setRecords', 'setStatuses', 'setDraft', 'newConsentDraft', 'setSelectedDocument', 'setUploadError', 'setUploadMessage', code + '; return selectModel;')(
-    (fn: unknown) => fn, { current: locked ? {} : null }, state.selected,
+  const select = new Function('useCallback', 'uploadIntent', 'snapshotGeneration', 'selectedModelId', 'setSelectedModelId', 'setDataLoading', 'setRecords', 'setStatuses', 'setDraft', 'newConsentDraft', 'setSelectedDocument', 'setUploadError', 'setUploadMessage', code + '; return selectModel;')(
+    (fn: unknown) => fn, { current: locked ? {} : null }, { current: 0 }, state.selected,
     (value: string) => { state.selected = value; },
     (value: boolean) => { state.loading = value; },
     (value: string[]) => { state.records = value; },

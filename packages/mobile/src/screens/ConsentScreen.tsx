@@ -387,6 +387,8 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
   const [dataLoading, setDataLoading] = useState(false);
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [snapshotRefreshKey, setSnapshotRefreshKey] = useState(0);
+  const snapshotGeneration = useRef(0);
   const [draft, setDraft] = useState<ConsentRecordDraft>(newConsentDraft);
   const [selectedDocument, setSelectedDocument] = useState<ConsentUploadDocument | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -429,22 +431,24 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
       return;
     }
     let active = true;
+    const generation = ++snapshotGeneration.current;
     setDataLoading(true);
     setError(false);
     void loadConsentSnapshot(selectedModelId).then(({ records: nextRecords, statuses: nextStatuses }) => {
-      if (!active) return;
+      if (!active || generation !== snapshotGeneration.current) return;
       setRecords(nextRecords);
       setStatuses(nextStatuses);
       setDataLoading(false);
     }).catch(() => {
-      if (active) { setError(true); setDataLoading(false); }
+      if (active && generation === snapshotGeneration.current) { setError(true); setDataLoading(false); }
     });
     return () => { active = false; };
-  }, [selectedModelId, reloadKey]);
+  }, [selectedModelId, reloadKey, snapshotRefreshKey]);
 
   const retry = useCallback(() => setReloadKey(key => key + 1), []);
   const selectModel = useCallback((modelId: string) => {
     if (uploadIntent.current || modelId === selectedModelId) return;
+    snapshotGeneration.current += 1;
     setDataLoading(true);
     setRecords([]);
     setStatuses([]);
@@ -531,10 +535,8 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
       setSelectedDocument(null);
       setDraft(newConsentDraft());
       setUploadMessage(consentText(locale, 'consent.saved'));
-      void loadConsentSnapshot(intent.modelId).then(snapshot => {
-        setRecords(snapshot.records);
-        setStatuses(snapshot.statuses);
-      }).catch(() => undefined);
+      snapshotGeneration.current += 1;
+      setSnapshotRefreshKey(key => key + 1);
     } catch (failure) {
       if (failure instanceof ApiError && [400, 401, 403, 404, 409, 413, 415, 422].includes(failure.status)) {
         uploadIntent.current = null;
