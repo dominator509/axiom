@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -37,6 +37,7 @@ export default function LoginScreen({ onAuthed }: LoginScreenProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const submitInFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,7 +45,8 @@ export default function LoginScreen({ onAuthed }: LoginScreenProps) {
   }, []);
 
   async function handleSubmit() {
-    if (busy) return;
+    if (busy || submitInFlight.current) return;
+    submitInFlight.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -53,6 +55,7 @@ export default function LoginScreen({ onAuthed }: LoginScreenProps) {
     } catch {
       setError(new LocaleCatalog(CATALOGS).t(locale, 'auth.signInFailed'));
     } finally {
+      submitInFlight.current = false;
       setBusy(false);
     }
   }
