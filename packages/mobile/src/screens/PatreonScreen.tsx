@@ -61,8 +61,8 @@ function resourceTitle(resource: PatreonResource, t: (key: string) => string): s
 
 function updatedLabel(value: string, locale: SupportedLocale, t: (key: string, values?: Record<string, string | number>) => string): string {
   const parsed = new Date(value);
-  const formatted = Number.isNaN(parsed.getTime()) ? value : formatDate(parsed, locale, { timeZone: 'UTC' });
-  return t('mobile.patreon.updated', { value: formatted });
+  if (Number.isNaN(parsed.getTime())) return t('relay.card.dateUnavailable');
+  return t('mobile.patreon.updated', { value: formatDate(parsed, locale, { timeZone: 'UTC' }) });
 }
 
 export interface PatreonViewProps {
