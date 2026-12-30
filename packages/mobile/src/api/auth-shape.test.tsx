@@ -7,7 +7,7 @@ const client = vi.hoisted(() => ({
   restoreStoredCookie: vi.fn(),
 }));
 vi.mock('./client', () => client);
-import { getSession, parseSessionUser, signIn } from './auth';
+import { getSession, parseSessionUser, restoreSession, signIn } from './auth';
 
 const user = { id: 'synthetic-user', email: 'person@example.invalid', name: null, role: 'operator', orgId: 'synthetic-org' };
 
@@ -40,4 +40,11 @@ it('continues to accept valid synthetic sign-in and session responses', async ()
   client.getStoredCookie.mockReturnValue('session=synthetic');
   await expect(signIn('person@example.invalid', 'synthetic-password')).resolves.toEqual({ token: 'synthetic-token', user });
   await expect(getSession()).resolves.toEqual({ user, token: 'session=synthetic' });
+});
+
+it('preserves a newer cookie if an older storage restore fails', async () => {
+  client.getStoredCookie.mockReturnValueOnce('session=synthetic-old').mockReturnValue('session=synthetic-new');
+  client.restoreStoredCookie.mockRejectedValue(new Error('synthetic storage failure'));
+  await expect(restoreSession()).resolves.toBeNull();
+  expect(client.clearPersistedCookie).not.toHaveBeenCalled();
 });

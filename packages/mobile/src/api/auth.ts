@@ -80,9 +80,10 @@ export async function getSession(): Promise<AuthSession | null> {
 
 /** Restore the persisted cookie, then ask the server whether it is still valid. */
 export async function restoreSession(): Promise<AuthSession | null> {
+  let restoredCookie = getStoredCookie();
   try {
     await restoreStoredCookie();
-    const restoredCookie = getStoredCookie();
+    restoredCookie = getStoredCookie();
     const session = await getSession();
     // A successful null response is also an expired session. Do not clear a
     // newer cookie that replaced the one whose session was just checked.
@@ -92,7 +93,7 @@ export async function restoreSession(): Promise<AuthSession | null> {
     return session;
   } catch {
     try {
-      await clearPersistedCookie();
+      if (getStoredCookie() === restoredCookie) await clearPersistedCookie();
     } catch {
       // A storage failure must still fail closed to the login screen.
     }
