@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { URL as NodeURL } from 'node:url';
+import { expect, it, vi } from 'vitest';
+
+const source = readFileSync(new NodeURL('./ConsentScreen.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const start = source.indexOf('  const handleUpload = useCallback(');
+const end = source.indexOf('  const viewProps = useMemo(', start);
+if (start < 0 || end <= start) throw new Error('Consent upload callback not found');
+const code = stripTypeScriptTypes(source.slice(start, end), { mode: 'strip' });
+
+class SyntheticApiError extends Error {
+  constructor(readonly status: number) { super('synthetic API error'); }
+}
+
+function fixture(status: number) {
+  const intent = { modelId: 'synthetic-model', input: {}, idempotencyKey: 'synthetic-key' };
+  const uploadIntent = { current: intent as typeof intent | null };
+  let pending = true;
+  let error: string | null = null;
+  const uploadConsentRecord = vi.fn().mockRejectedValueOnce(new SyntheticApiError(status))
+    .mockResolvedValueOnce({ id: 'synthetic-record' });
+  const upload = new Function('useCallback', 'canManage', 'selectedModelId', 'uploading', 'pickerActive', 'setUploadError', 'setUploadMessage', 'uploadIntent', 'consentDraftError', 'draft', 'selectedDocument', 'consentText', 'locale', 'createIdempotencyKey', 'setUploadPending', 'setUploading', 'uploadConsentRecord', 'setRecords', 'setSelectedDocument', 'setDraft', 'newConsentDraft', 'ApiError', 'setSnapshotRefreshKey', 'snapshotGeneration', code + '; return handleUpload;')(
+    (fn: unknown) => fn, true, 'synthetic-model', false, { current: false }, (value: string | null) => { error = value; },
+    () => {}, uploadIntent, () => null, {}, {}, (_locale: string, key: string) => key, 'en', () => 'new-key',
+    (value: boolean) => { pending = value; }, () => {}, uploadConsentRecord, () => {}, () => {}, () => {}, () => ({}),
+    SyntheticApiError, () => {}, { current: 0 },
+  ) as () => Promise<void>;
+  return { upload, uploadIntent, intent, uploadConsentRecord, state: () => ({ pending, error }) };
+}
+
+it.each([409, 500])('keeps the original intent after an uncertain HTTP %s response and retries with the same key', async (status) => {
+  const app = fixture(status);
+  await app.upload();
+  expect(app.uploadIntent.current).toBe(app.intent);
+  expect(app.state()).toEqual({ pending: true, error: 'consent.saveUnconfirmed' });
+  await app.upload();
+  expect(app.uploadConsentRecord.mock.calls.map(call => call[2])).toEqual(['synthetic-key', 'synthetic-key']);
+  expect(app.uploadIntent.current).toBeNull();
+  expect(app.state().pending).toBe(false);
+});
+
+it('releases the intent for a definite validation rejection', async () => {
+  const app = fixture(422);
+  await app.upload();
+  expect(app.uploadIntent.current).toBeNull();
+  expect(app.state()).toEqual({ pending: false, error: 'consent.saveHttp' });
+});
