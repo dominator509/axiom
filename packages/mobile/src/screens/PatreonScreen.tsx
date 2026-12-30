@@ -211,7 +211,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
       }
     } catch {
       if (generation === communityLoadGeneration.current) {
-        setState(prev => ({ ...prev, error: t('mobile.patreon.syncFailed', { resource: resourceTitle(resource, t) }) }));
+        setState(prev => ({ ...prev, error: t('status.error') }));
       }
     } finally {
       setState(prev => ({ ...prev, busy: null }));
