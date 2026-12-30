@@ -133,6 +133,18 @@ it('formats digest and crash dates and counts with the selected locale, not the 
   expect(html).toContain(expectedReportDate);
 });
 
+it.each(['en', 'es', 'ja', 'it', 'pt-BR', 'de'] as const)(
+  'renders unavailable incident and digest dates without crashing in %s', (locale) => {
+    const html = render({
+      uiLocale: snapshot(locale),
+      digests: [digest({ createdAt: 'not-a-timestamp' })],
+      crashReports: [report({ lastSeen: 'not-a-timestamp' })],
+    });
+    expect(html.split(catalog.t(locale, 'relay.card.dateUnavailable'))).toHaveLength(3);
+    expect(html).toContain(catalog.t(locale, 'mobile.weeklyDigests'));
+  },
+);
+
 it('keeps digest delivery states truthful from the API field', () => {
   const html = render({
     uiLocale: snapshot('en'),
