@@ -16,9 +16,9 @@ function fixture() {
   let resolvePage!: (page: { data: { id: string }[] }) => void;
   const page = new Promise<{ data: { id: string }[] }>(resolve => { resolvePage = resolve; });
   const loadCommunity = vi.fn();
-  const load = new Function('useCallback', 'setState', 'getModels', 'selectVisibleModel', 'loadCommunity', 't', 'selectedModelRef', code + '; return loadModels;')(
+  const load = new Function('useCallback', 'setState', 'getModels', 'selectVisibleModel', 'loadCommunity', 't', 'selectedModelRef', 'modelLoadGeneration', code + '; return loadModels;')(
     (fn: unknown) => fn, (update: (previous: typeof state) => typeof state) => { state = update(state); },
-    () => page, selectVisibleModel, loadCommunity, (key: string) => key, selectedModelRef,
+    () => page, selectVisibleModel, loadCommunity, (key: string) => key, selectedModelRef, { current: 0 },
   ) as () => Promise<void>;
   return { load, resolvePage, selectedModelRef, loadCommunity, state: () => state };
 }
@@ -50,5 +50,53 @@ it('clears selection without loading community data when no models remain', asyn
   await request;
   expect(app.state().selectedModelId).toBeNull();
   expect(app.selectedModelRef.current).toBeNull();
+  expect(app.loadCommunity).not.toHaveBeenCalled();
+});
+
+function overlappingFixture() {
+  let state = { selectedModelId: null as string | null, models: [] as { id: string }[], modelsLoading: false, error: null as string | null };
+  const selectedModelRef = { current: null as string | null };
+  const modelLoadGeneration = { current: 0 };
+  const pending: { resolve: (page: { data: { id: string }[] }) => void; reject: (error: Error) => void }[] = [];
+  const getModels = () => new Promise<{ data: { id: string }[] }>((resolve, reject) => { pending.push({ resolve, reject }); });
+  const loadCommunity = vi.fn();
+  const load = new Function('useCallback', 'setState', 'getModels', 'selectVisibleModel', 'loadCommunity', 't', 'selectedModelRef', 'modelLoadGeneration', code + '; return loadModels;')(
+    (fn: unknown) => fn, (update: (previous: typeof state) => typeof state) => { state = update(state); },
+    getModels, selectVisibleModel, loadCommunity, (key: string) => key, selectedModelRef, modelLoadGeneration,
+  ) as () => Promise<void>;
+  return { load, pending, loadCommunity, modelLoadGeneration, state: () => state };
+}
+
+it('does not let an older model-list response replace a newer list', async () => {
+  const app = overlappingFixture();
+  const older = app.load();
+  const newer = app.load();
+  app.pending[1]!.resolve({ data: [{ id: 'synthetic-new' }] });
+  await newer;
+  app.pending[0]!.resolve({ data: [{ id: 'synthetic-old' }] });
+  await older;
+  expect(app.state()).toMatchObject({ selectedModelId: 'synthetic-new', models: [{ id: 'synthetic-new' }], error: null });
+  expect(app.loadCommunity).toHaveBeenCalledTimes(1);
+  expect(app.loadCommunity).toHaveBeenCalledWith('synthetic-new');
+});
+
+it('does not show an older model-list error after a newer load succeeds', async () => {
+  const app = overlappingFixture();
+  const older = app.load();
+  const newer = app.load();
+  app.pending[1]!.resolve({ data: [{ id: 'synthetic-new' }] });
+  await newer;
+  app.pending[0]!.reject(new Error('synthetic failure'));
+  await older;
+  expect(app.state()).toMatchObject({ selectedModelId: 'synthetic-new', error: null, modelsLoading: false });
+});
+
+it('ignores a model-list response after its effect is invalidated', async () => {
+  const app = overlappingFixture();
+  const pending = app.load();
+  app.modelLoadGeneration.current += 1;
+  app.pending[0]!.resolve({ data: [{ id: 'synthetic-old' }] });
+  await pending;
+  expect(app.state().models).toEqual([]);
   expect(app.loadCommunity).not.toHaveBeenCalled();
 });

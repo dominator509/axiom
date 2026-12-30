@@ -96,6 +96,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
     busy: null,
   });
   const communityLoadGeneration = useRef(0);
+  const modelLoadGeneration = useRef(0);
   const selectedModelRef = useRef<string | null>(null);
   const managePatreon = useMemo(() => canManagePatreon(user.role), [user.role]);
 
@@ -151,9 +152,11 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
   }, [t]);
 
   const loadModels = useCallback(async () => {
+    const generation = ++modelLoadGeneration.current;
     setState(prev => ({ ...prev, modelsLoading: true, error: null }));
     try {
       const page = await getModels();
+      if (generation !== modelLoadGeneration.current) return;
       const models = page.data.slice(0, 100);
       const selected = selectVisibleModel(models, selectedModelRef.current);
       selectedModelRef.current = selected?.id ?? null;
@@ -166,13 +169,14 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
       }));
       if (selected) void loadCommunity(selected.id);
     } catch {
+      if (generation !== modelLoadGeneration.current) return;
       setState(prev => ({ ...prev, modelsLoading: false, error: t('status.error') }));
     }
   }, [loadCommunity, t]);
 
   useEffect(() => {
     void loadModels();
-    return () => { communityLoadGeneration.current += 1; };
+    return () => { modelLoadGeneration.current += 1; communityLoadGeneration.current += 1; };
   }, [loadModels]);
 
   async function openPatreonAuthorize() {
