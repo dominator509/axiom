@@ -71,6 +71,7 @@ describe('mobile F-89 locale endpoints', () => {
       { ...snapshot, source: 'org', userLocale: null, orgLocale: null },
       { ...snapshot, source: 'accept-language', userLocale: null },
       { ...snapshot, source: 'default', orgLocale: null },
+      { ...snapshot, source: 'default', locale: 'ja', userLocale: null, orgLocale: null },
     ];
     for (const value of inconsistent) {
       expect(() => parseUiLocaleSnapshot(value)).toThrow('inconsistent ui locale');
