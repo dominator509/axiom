@@ -399,6 +399,7 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
   const [draft, setDraft] = useState<ConsentRecordDraft>(newConsentDraft);
   const [selectedDocument, setSelectedDocument] = useState<ConsentUploadDocument | null>(null);
   const [uploading, setUploading] = useState(false);
+  const uploadInFlight = useRef(false);
   const [picking, setPicking] = useState(false);
   const pickerActive = useRef(false);
   const [uploadPending, setUploadPending] = useState(false);
@@ -518,7 +519,7 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
     }
   }, [canManage, locale, uploading]);
   const handleUpload = useCallback(async () => {
-    if (!canManage || !selectedModelId || uploading || pickerActive.current) return;
+    if (!canManage || !selectedModelId || uploading || pickerActive.current || uploadInFlight.current) return;
     setUploadError(null);
     setUploadMessage(null);
     if (!uploadIntent.current) {
@@ -541,6 +542,7 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
     }
     const intent = uploadIntent.current;
     if (!intent) return;
+    uploadInFlight.current = true;
     setUploading(true);
     try {
       const saved = await uploadConsentRecord(intent.modelId, intent.input, intent.idempotencyKey);
@@ -565,6 +567,7 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
         ? consentText(locale, 'consent.saveHttp', { status: failure.status })
         : consentText(locale, 'consent.saveUnconfirmed'));
     } finally {
+      uploadInFlight.current = false;
       setUploading(false);
     }
   }, [canManage, draft, locale, selectedDocument, selectedModelId, uploading]);

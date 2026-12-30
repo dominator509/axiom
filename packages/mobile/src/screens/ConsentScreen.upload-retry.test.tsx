@@ -16,17 +16,18 @@ class SyntheticApiError extends Error {
 function fixture(status: number) {
   const intent = { modelId: 'synthetic-model', input: {}, idempotencyKey: 'synthetic-key' };
   const uploadIntent = { current: intent as typeof intent | null };
+  const uploadInFlight = { current: false };
   let pending = true;
   let error: string | null = null;
   const uploadConsentRecord = vi.fn().mockRejectedValueOnce(new SyntheticApiError(status))
     .mockResolvedValueOnce({ id: 'synthetic-record' });
-  const upload = new Function('useCallback', 'canManage', 'selectedModelId', 'uploading', 'pickerActive', 'setUploadError', 'setUploadMessage', 'uploadIntent', 'consentDraftError', 'draft', 'selectedDocument', 'consentText', 'locale', 'createIdempotencyKey', 'setUploadPending', 'setUploading', 'uploadConsentRecord', 'setRecords', 'setSelectedDocument', 'setDraft', 'newConsentDraft', 'ApiError', 'setSnapshotRefreshKey', 'snapshotGeneration', code + '; return handleUpload;')(
-    (fn: unknown) => fn, true, 'synthetic-model', false, { current: false }, (value: string | null) => { error = value; },
+  const upload = new Function('useCallback', 'canManage', 'selectedModelId', 'uploading', 'pickerActive', 'uploadInFlight', 'setUploadError', 'setUploadMessage', 'uploadIntent', 'consentDraftError', 'draft', 'selectedDocument', 'consentText', 'locale', 'createIdempotencyKey', 'setUploadPending', 'setUploading', 'uploadConsentRecord', 'setRecords', 'setSelectedDocument', 'setDraft', 'newConsentDraft', 'ApiError', 'setSnapshotRefreshKey', 'snapshotGeneration', code + '; return handleUpload;')(
+    (fn: unknown) => fn, true, 'synthetic-model', false, { current: false }, uploadInFlight, (value: string | null) => { error = value; },
     () => {}, uploadIntent, () => null, {}, {}, (_locale: string, key: string) => key, 'en', () => 'new-key',
     (value: boolean) => { pending = value; }, () => {}, uploadConsentRecord, () => {}, () => {}, () => {}, () => ({}),
     SyntheticApiError, () => {}, { current: 0 },
   ) as () => Promise<void>;
-  return { upload, uploadIntent, intent, uploadConsentRecord, state: () => ({ pending, error }) };
+  return { upload, uploadIntent, uploadInFlight, intent, uploadConsentRecord, state: () => ({ pending, error }) };
 }
 
 it.each([409, 500])('keeps the original intent after an uncertain HTTP %s response and retries with the same key', async (status) => {
@@ -62,6 +63,19 @@ it('retains the hold when a rejection follows an internal uncertain transport re
   await app.upload();
   expect(app.uploadIntent.current).toBe(app.intent);
   expect(app.state()).toEqual({ pending: true, error: 'consent.saveUnconfirmed' });
+});
+
+it('starts only one upload when submit is invoked twice before a rerender', async () => {
+  const app = fixture(409);
+  let finish!: (value: { id: string }) => void;
+  app.uploadConsentRecord.mockReset().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const first = app.upload();
+  const second = app.upload();
+  expect(app.uploadConsentRecord).toHaveBeenCalledTimes(1);
+  finish({ id: 'synthetic-record' });
+  await Promise.all([first, second]);
+  expect(app.uploadIntent.current).toBeNull();
+  expect(app.uploadInFlight.current).toBe(false);
 });
 
 it('releases the intent for a definite validation rejection', async () => {
