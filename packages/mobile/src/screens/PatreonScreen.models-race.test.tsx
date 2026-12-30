@@ -1,0 +1,54 @@
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import { URL as NodeURL } from 'node:url';
+import { expect, it, vi } from 'vitest';
+import { selectVisibleModel } from '../patreon/presentation';
+
+const source = readFileSync(new NodeURL('./PatreonScreen.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const start = source.indexOf('  const loadModels = useCallback(');
+const end = source.indexOf('  useEffect(() => {\n    void loadModels();', start);
+if (start < 0 || end <= start) throw new Error('Patreon model-load callback not found');
+const code = stripTypeScriptTypes(source.slice(start, end), { mode: 'strip' });
+
+function fixture() {
+  let state = { selectedModelId: 'synthetic-b', models: [] as { id: string }[], modelsLoading: false, error: null as string | null };
+  const selectedModelRef = { current: 'synthetic-b' as string | null };
+  let resolvePage!: (page: { data: { id: string }[] }) => void;
+  const page = new Promise<{ data: { id: string }[] }>(resolve => { resolvePage = resolve; });
+  const loadCommunity = vi.fn();
+  const load = new Function('useCallback', 'setState', 'getModels', 'selectVisibleModel', 'loadCommunity', 't', 'selectedModelRef', code + '; return loadModels;')(
+    (fn: unknown) => fn, (update: (previous: typeof state) => typeof state) => { state = update(state); },
+    () => page, selectVisibleModel, loadCommunity, (key: string) => key, selectedModelRef,
+  ) as () => Promise<void>;
+  return { load, resolvePage, selectedModelRef, loadCommunity, state: () => state };
+}
+
+it('retains the most recent selected model when a model-list reload finishes', async () => {
+  const app = fixture();
+  app.selectedModelRef.current = 'synthetic-a';
+  const request = app.load();
+  app.selectedModelRef.current = 'synthetic-b';
+  app.resolvePage({ data: [{ id: 'synthetic-a' }, { id: 'synthetic-b' }] });
+  await request;
+  expect(app.state().selectedModelId).toBe('synthetic-b');
+  expect(app.loadCommunity).toHaveBeenCalledWith('synthetic-b');
+});
+
+it('falls back to the first model if the selected model is no longer visible', async () => {
+  const app = fixture();
+  const request = app.load();
+  app.resolvePage({ data: [{ id: 'synthetic-a' }] });
+  await request;
+  expect(app.state().selectedModelId).toBe('synthetic-a');
+  expect(app.loadCommunity).toHaveBeenCalledWith('synthetic-a');
+});
+
+it('clears selection without loading community data when no models remain', async () => {
+  const app = fixture();
+  const request = app.load();
+  app.resolvePage({ data: [] });
+  await request;
+  expect(app.state().selectedModelId).toBeNull();
+  expect(app.selectedModelRef.current).toBeNull();
+  expect(app.loadCommunity).not.toHaveBeenCalled();
+});
