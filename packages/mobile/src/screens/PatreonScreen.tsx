@@ -96,6 +96,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
     busy: null,
   });
   const communityLoadGeneration = useRef(0);
+  const selectedModelRef = useRef<string | null>(null);
   const managePatreon = useMemo(() => canManagePatreon(user.role), [user.role]);
 
   useEffect(() => {
@@ -103,6 +104,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
   }, []);
 
   const loadCommunity = useCallback(async (modelId: string): Promise<boolean> => {
+    selectedModelRef.current = modelId;
     const generation = ++communityLoadGeneration.current;
     setState(prev => ({
       ...prev,
@@ -153,7 +155,8 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
     try {
       const page = await getModels();
       const models = page.data.slice(0, 100);
-      const selected = selectVisibleModel(models, null);
+      const selected = selectVisibleModel(models, selectedModelRef.current);
+      selectedModelRef.current = selected?.id ?? null;
       setState(prev => ({
         ...prev,
         models,

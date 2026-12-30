@@ -17,11 +17,11 @@ function fixture() {
   const getPatreonStatus = vi.fn(async (id: string) => ({ connection: { id } }));
   const getPatreonData = vi.fn(async () => []);
   const communityLoadGeneration = { current: 0 };
-  const load = new Function('useCallback', 'setState', 'getSocialConnections', 'getPatreonStatus', 'getPatreonData', 'EMPTY_RECORDS', 't', 'communityLoadGeneration', code + '; return loadCommunity;')(
+  const load = new Function('useCallback', 'setState', 'getSocialConnections', 'getPatreonStatus', 'getPatreonData', 'EMPTY_RECORDS', 't', 'communityLoadGeneration', 'selectedModelRef', code + '; return loadCommunity;')(
     (fn: unknown) => fn,
     (update: (value: typeof state) => typeof state) => { state = update(state); },
     getSocialConnections, getPatreonStatus, getPatreonData, { campaign: [], members: [], posts: [] },
-    (key: string) => key, communityLoadGeneration,
+    (key: string) => key, communityLoadGeneration, { current: null },
   ) as (modelId: string) => Promise<boolean>;
   return { load, pending, state: () => state, getPatreonStatus };
 }
