@@ -630,7 +630,11 @@ export async function getSocialConnections(modelId: string): Promise<MobileSocia
 export async function getPatreonStatus(connectionId: string): Promise<MobilePatreonStatus> {
   const body = await apiFetch<unknown>(`/api/v1/connectors/patreon/status?connectionId=${encodeURIComponent(connectionId)}`);
   if (!isRecord(body)) throw new Error('response shape: Patreon status envelope must be an object');
-  return parseMobilePatreonStatus(body['data']);
+  const status = parseMobilePatreonStatus(body['data']);
+  if (status.connection.id !== connectionId) {
+    throw new Error('response shape: Patreon status connection does not match request');
+  }
+  return status;
 }
 
 /** GET /api/v1/connectors/patreon/data — bounded normalized records. */
