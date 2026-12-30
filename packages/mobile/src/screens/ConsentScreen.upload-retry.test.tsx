@@ -10,7 +10,7 @@ if (start < 0 || end <= start) throw new Error('Consent upload callback not foun
 const code = stripTypeScriptTypes(source.slice(start, end), { mode: 'strip' });
 
 class SyntheticApiError extends Error {
-  constructor(readonly status: number) { super('synthetic API error'); }
+  constructor(readonly status: number, readonly priorAttemptUncertain = false) { super('synthetic API error'); }
 }
 
 function fixture(status: number) {
@@ -38,6 +38,30 @@ it.each([409, 500])('keeps the original intent after an uncertain HTTP %s respon
   expect(app.uploadConsentRecord.mock.calls.map(call => call[2])).toEqual(['synthetic-key', 'synthetic-key']);
   expect(app.uploadIntent.current).toBeNull();
   expect(app.state().pending).toBe(false);
+});
+
+it.each(['in-progress', 'network'])('keeps the original hold after %s uncertainty followed by a later rejection', async (first) => {
+  const app = fixture(409);
+  app.uploadConsentRecord.mockReset()
+    .mockRejectedValueOnce(first === 'in-progress' ? new SyntheticApiError(409) : new Error('synthetic transport failure'))
+    .mockRejectedValueOnce(new SyntheticApiError(401))
+    .mockResolvedValueOnce({ id: 'synthetic-record' });
+  await app.upload();
+  await app.upload();
+  expect(app.uploadIntent.current).toBe(app.intent);
+  expect(app.state()).toEqual({ pending: true, error: 'consent.saveUnconfirmed' });
+  await app.upload();
+  expect(app.uploadConsentRecord.mock.calls.map(call => call[2])).toEqual(['synthetic-key', 'synthetic-key', 'synthetic-key']);
+  expect(app.uploadIntent.current).toBeNull();
+  expect(app.state().pending).toBe(false);
+});
+
+it('retains the hold when a rejection follows an internal uncertain transport retry', async () => {
+  const app = fixture(409);
+  app.uploadConsentRecord.mockReset().mockRejectedValueOnce(new SyntheticApiError(401, true));
+  await app.upload();
+  expect(app.uploadIntent.current).toBe(app.intent);
+  expect(app.state()).toEqual({ pending: true, error: 'consent.saveUnconfirmed' });
 });
 
 it('releases the intent for a definite validation rejection', async () => {
