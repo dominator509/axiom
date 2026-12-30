@@ -185,11 +185,15 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
   async function runSync(resource: PatreonResource) {
     if (!state.connectionId || state.busy !== null) return;
     const cursor = state.status?.sync.find(item => item.resource === resource)?.nextCursor ?? null;
+    const generation = communityLoadGeneration.current;
     setState(prev => ({ ...prev, busy: resource, error: null, actionMessage: null }));
     try {
       const result = await syncPatreon(state.connectionId, resource, cursor);
-      const refreshed = state.selectedModelId ? await loadCommunity(state.selectedModelId) : true;
-      if (refreshed) {
+      if (generation !== communityLoadGeneration.current) return;
+      const refresh = state.selectedModelId ? loadCommunity(state.selectedModelId) : Promise.resolve(true);
+      const refreshGeneration = communityLoadGeneration.current;
+      const refreshed = await refresh;
+      if (refreshed && refreshGeneration === communityLoadGeneration.current) {
         setState(prev => ({
           ...prev,
           error: null,
@@ -199,7 +203,9 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
         }));
       }
     } catch {
-      setState(prev => ({ ...prev, error: t('mobile.patreon.syncFailed', { resource: resourceTitle(resource, t) }) }));
+      if (generation === communityLoadGeneration.current) {
+        setState(prev => ({ ...prev, error: t('mobile.patreon.syncFailed', { resource: resourceTitle(resource, t) }) }));
+      }
     } finally {
       setState(prev => ({ ...prev, busy: null }));
     }
