@@ -295,7 +295,7 @@ export function PatreonView({
           <Text style={styles.sectionTitle}>{selectedModel.displayName} · {t('mobile.patreon.eyebrow')}</Text>
           {state.communityLoading ? (
             <View style={[styles.card, styles.centeredRow]}><ActivityIndicator color={palette.rose} /><Text style={styles.muted}>{t('mobile.patreon.loadingCommunity')}</Text></View>
-          ) : state.connectionId === null ? (
+          ) : state.connectionId === null && state.error ? null : state.connectionId === null ? (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>{t('mobile.patreon.notConnected')}</Text>
               <Text style={styles.muted}>{managePatreon ? t('mobile.patreon.connectDescription') : t('mobile.patreon.roleView')}</Text>

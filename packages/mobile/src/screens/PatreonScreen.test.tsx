@@ -119,6 +119,20 @@ it.each(['en', 'es', 'ja', 'it', 'pt-BR', 'de'] as const)(
   },
 );
 
+it('does not claim a failed connection lookup is disconnected or offer connect', () => {
+  const html = renderView({ connectionId: null, status: null, error: 'synthetic lookup failure' }, true);
+  expect(html).toContain('synthetic lookup failure');
+  expect(html).not.toContain(catalog.t('en', 'mobile.patreon.notConnected'));
+  expect(html).not.toContain(catalog.t('en', 'integration.patreon.connect'));
+  expect(html).toContain(catalog.t('en', 'mobile.patreon.retryModels'));
+});
+
+it('still offers connect when the lookup confirms no connection', () => {
+  const html = renderView({ connectionId: null, status: null, error: null }, true);
+  expect(html).toContain(catalog.t('en', 'mobile.patreon.notConnected'));
+  expect(html).toContain(catalog.t('en', 'integration.patreon.connect'));
+});
+
 it('keeps the unconnected viewer boundary visible without exposing connect controls', () => {
   const html = renderView({ connectionId: null, status: null }, false, 'de');
   expect(html).toContain(catalog.t('de', 'mobile.patreon.roleView'));
