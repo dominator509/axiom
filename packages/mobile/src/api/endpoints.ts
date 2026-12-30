@@ -325,6 +325,9 @@ export function parseMobileConsentStatus(value: unknown): MobileConsentStatus {
   if (typeof value['ok'] !== 'boolean' || !Array.isArray(value['missing']) || value['missing'].some(item => typeof item !== 'string')) {
     throw new Error('response shape: consent status fields are invalid');
   }
+  if (value['ok'] !== (value['missing'].length === 0)) {
+    throw new Error('response shape: inconsistent consent status');
+  }
   return {
     platform: boundedText(value['platform'], 'unknown', 50),
     ok: value['ok'],
