@@ -160,6 +160,14 @@ describe('mobile F-91 Patreon endpoints', () => {
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain('connectionId=connection-1');
   });
 
+  it('rejects Patreon status for a different connection', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: {
+      connection: { ...connection, id: 'synthetic-other-connection' },
+      counts: { campaigns: 1, members: 2, posts: 3 }, sync: [], lastWebhook: null,
+    } }), { status: 200 }));
+    await expect(getPatreonStatus('connection-1')).rejects.toThrow('response shape: Patreon status connection does not match request');
+  });
+
   it('loads normalized records and retries sync with an idempotency key', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ id: 'row-1', providerPostId: 'post-12345678', title: 'Welcome', isPublic: true, syncedAt: 'safe-date' }], meta: { bounded: true, limit: 100 } }), { status: 200 }));
     await expect(getPatreonData('connection-1', 'posts')).resolves.toMatchObject([{ title: 'Welcome', isPublic: true }]);
