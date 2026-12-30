@@ -124,6 +124,23 @@ it('renders the empty model scope in the selected locale', () => {
   expect(html).not.toContain('D James');
 });
 
+it('does not display a future-dated grant as current', () => {
+  const now = new Date('2026-09-23T12:00:00.000Z');
+  expect(consentRecordState({ ...record, grantedAt: '2026-09-23T12:00:01.000Z' }, now)).toBe('notYetValid');
+  expect(consentRecordState({ ...record, grantedAt: '2026-09-23T12:00:00.000Z' }, now)).toBe('current');
+  expect(consentRecordState({ ...record, grantedAt: '2026-09-23T11:59:59.000Z' }, now)).toBe('current');
+  expect(consentRecordState({ ...record, grantedAt: null }, now)).toBe('unavailable');
+  expect(consentRecordState({ ...record, grantedAt: 'invalid' }, now)).toBe('unavailable');
+});
+
+it.each(['en', 'es', 'ja', 'it', 'pt-BR', 'de'] as const)(
+  'renders an unavailable grant timestamp without claiming current in %s', (locale) => {
+    const html = renderView({ records: [{ ...record, grantedAt: null }] }, locale);
+    expect(html).toContain(catalog.t(locale, 'home.unavailable'));
+    expect(html).not.toContain(`>${catalog.t(locale, 'mobile.consent.current')}</`);
+  },
+);
+
 it('distinguishes revoked, expired, future, documentless and current consent records', () => {
   const now = new Date('2026-09-23T12:00:00.000Z');
   expect(consentRecordState({ ...record, granted: false }, now)).toBe('revoked');
