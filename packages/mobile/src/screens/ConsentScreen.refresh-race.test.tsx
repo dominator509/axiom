@@ -3,7 +3,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { URL as NodeURL } from 'node:url';
 import { expect, it } from 'vitest';
 
-const source = readFileSync(new NodeURL('./ConsentScreen.tsx', import.meta.url), 'utf8');
+const source = readFileSync(new NodeURL('./ConsentScreen.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const start = source.indexOf('  const handleUpload = useCallback(');
 const end = source.indexOf('  const viewProps = useMemo(', start);
 if (start < 0 || end <= start) throw new Error('Consent upload callback not found');
