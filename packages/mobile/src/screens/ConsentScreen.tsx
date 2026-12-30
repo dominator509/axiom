@@ -126,8 +126,11 @@ function t(locale: SupportedLocale, key: string, values?: Record<string, string 
   return catalog.t(locale, key, values);
 }
 
-export function consentRecordState(record: MobileConsentRecord, now = new Date()): 'revoked' | 'expired' | 'notYetValid' | 'needsDocument' | 'current' {
+export function consentRecordState(record: MobileConsentRecord, now = new Date()): 'revoked' | 'expired' | 'notYetValid' | 'needsDocument' | 'unavailable' | 'current' {
   if (!record.granted || record.revokedAt) return 'revoked';
+  const grantedAt = record.grantedAt === null ? NaN : Date.parse(record.grantedAt);
+  if (!Number.isFinite(grantedAt)) return 'unavailable';
+  if (grantedAt > now.getTime()) return 'notYetValid';
   const today = now.toISOString().slice(0, 10);
   if (record.validFrom > today) return 'notYetValid';
   if ((record.validTo && record.validTo < today) || (record.expiresAt && Date.parse(record.expiresAt) < now.getTime())) return 'expired';
@@ -236,7 +239,8 @@ export function ConsentView({
             {dataLoading ? null : records.length === 0 ? (
               <Text style={styles.muted}>{t(locale, 'mobile.consent.noRecords')}</Text>
             ) : records.map(record => {
-              const recordStateKey = `mobile.consent.${consentRecordState(record)}`;
+              const recordState = consentRecordState(record);
+              const recordStateKey = recordState === 'unavailable' ? 'home.unavailable' : `mobile.consent.${recordState}`;
               return (
                 <View key={record.id} style={styles.recordCard}>
                   <View style={styles.statusHeading}>
