@@ -106,6 +106,19 @@ it('formats Patreon counts and record dates with the selected Japanese locale', 
   expect(html).toContain(new Intl.DateTimeFormat('ja', { timeZone: 'UTC' }).format(new Date('2026-01-02T03:04:05.000Z')));
 });
 
+it.each(['en', 'es', 'ja', 'it', 'pt-BR', 'de'] as const)(
+  'does not expose an invalid record timestamp in %s', (locale) => {
+    const records = {
+      campaign: [{ id: 'synthetic-record', providerRef: '••••', title: 'Synthetic', detail: 'Synthetic',
+        updatedAt: 'synthetic-invalid-timestamp', isPublic: null }],
+      members: [], posts: [],
+    };
+    const html = renderView({ records }, true, locale);
+    expect(html).toContain(catalog.t(locale, 'relay.card.dateUnavailable'));
+    expect(html).not.toContain('synthetic-invalid-timestamp');
+  },
+);
+
 it('keeps the unconnected viewer boundary visible without exposing connect controls', () => {
   const html = renderView({ connectionId: null, status: null }, false, 'de');
   expect(html).toContain(catalog.t('de', 'mobile.patreon.roleView'));
