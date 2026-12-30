@@ -112,6 +112,7 @@ export interface ConsentViewProps {
   hasSelectedDocument: boolean;
   uploadPending: boolean;
   uploading: boolean;
+  picking: boolean;
   uploadError: string | null;
   uploadMessage: string | null;
   onSelectModel: (modelId: string) => void;
@@ -156,6 +157,7 @@ export function ConsentView({
   hasSelectedDocument,
   uploadPending,
   uploading,
+  picking,
   uploadError,
   uploadMessage,
   onSelectModel,
@@ -166,7 +168,8 @@ export function ConsentView({
 }: ConsentViewProps) {
   const selectedModel = models.find(model => model.id === selectedModelId) ?? null;
   const tConsent: ConsentT = (key, values) => consentText(locale, key, values);
-  const formLocked = uploading || uploadPending;
+  const formLocked = uploading || uploadPending || picking;
+  const uploadDisabled = uploading || picking || !hasSelectedDocument;
   return (
     <ScrollView contentContainerStyle={styles.page} accessibilityLabel={t(locale, 'mobile.consent.aria')}>
       <View style={styles.header}>
@@ -360,10 +363,10 @@ export function ConsentView({
               {uploadMessage ? <Text accessibilityLiveRegion="polite" style={styles.successText}>{uploadMessage}</Text> : null}
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ disabled: uploading || !hasSelectedDocument }}
-                disabled={uploading || !hasSelectedDocument}
+                accessibilityState={{ disabled: uploadDisabled }}
+                disabled={uploadDisabled}
                 onPress={onUpload}
-                style={[styles.primaryButton, (uploading || !hasSelectedDocument) && styles.buttonDisabled]}
+                style={[styles.primaryButton, uploadDisabled && styles.buttonDisabled]}
               >
                 {uploading ? <ActivityIndicator color={palette.roseInk} /> : null}
                 <Text style={styles.primaryButtonText}>{tConsent(uploading ? 'consent.saving' : 'consent.save')}</Text>
@@ -392,6 +395,8 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
   const [draft, setDraft] = useState<ConsentRecordDraft>(newConsentDraft);
   const [selectedDocument, setSelectedDocument] = useState<ConsentUploadDocument | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const pickerActive = useRef(false);
   const [uploadPending, setUploadPending] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadMessage, setUploadMessage] = useState<string | null>(null);
@@ -447,7 +452,7 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
 
   const retry = useCallback(() => setReloadKey(key => key + 1), []);
   const selectModel = useCallback((modelId: string) => {
-    if (uploadIntent.current || modelId === selectedModelId) return;
+    if (uploadIntent.current || pickerActive.current || modelId === selectedModelId) return;
     snapshotGeneration.current += 1;
     setDataLoading(true);
     setRecords([]);
@@ -466,7 +471,9 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
     setUploadMessage(null);
   }, []);
   const pickDocument = useCallback(async () => {
-    if (!canManage || uploading || uploadIntent.current) return;
+    if (!canManage || uploading || uploadIntent.current || pickerActive.current) return;
+    pickerActive.current = true;
+    setPicking(true);
     setUploadError(null);
     setUploadMessage(null);
     try {
@@ -500,10 +507,13 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
       setSelectedDocument(null);
       // Picker errors may contain device-local paths; keep them out of the UI and logs.
       setUploadError(consentText(locale, 'consent.invalidDocument'));
+    } finally {
+      pickerActive.current = false;
+      setPicking(false);
     }
   }, [canManage, locale, uploading]);
   const handleUpload = useCallback(async () => {
-    if (!canManage || !selectedModelId || uploading) return;
+    if (!canManage || !selectedModelId || uploading || pickerActive.current) return;
     setUploadError(null);
     setUploadMessage(null);
     if (!uploadIntent.current) {
@@ -551,11 +561,11 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
   }, [canManage, draft, locale, selectedDocument, selectedModelId, uploading]);
   const viewProps = useMemo(() => ({
     locale, canManage, models, selectedModelId, records, statuses, modelsLoading, dataLoading, error,
-    draft, hasSelectedDocument: selectedDocument !== null, uploadPending, uploading, uploadError, uploadMessage,
+    draft, hasSelectedDocument: selectedDocument !== null, uploadPending, uploading, picking, uploadError, uploadMessage,
     onSelectModel: selectModel, onRetry: retry, onDraftChange: changeDraft, onPickDocument: () => void pickDocument(),
     onUpload: () => void handleUpload(),
   }), [locale, canManage, models, selectedModelId, records, statuses, modelsLoading, dataLoading, error,
-    draft, selectedDocument, uploadPending, uploading, uploadError, uploadMessage, selectModel, retry, changeDraft, pickDocument, handleUpload]);
+    draft, selectedDocument, uploadPending, uploading, picking, uploadError, uploadMessage, selectModel, retry, changeDraft, pickDocument, handleUpload]);
   return <ConsentView {...viewProps} />;
 }
 

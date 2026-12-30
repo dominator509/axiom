@@ -41,7 +41,7 @@ const consentT = (locale: ConsentViewProps['locale'], key: keyof typeof CONSENT_
 const baseProps: ConsentViewProps = {
   locale: 'en', canManage: true, models: [model], selectedModelId: model.id, records: [record], statuses: [blocked],
   modelsLoading: false, dataLoading: false, error: false, draft, hasSelectedDocument: true, uploadPending: false,
-  uploading: false, uploadError: null, uploadMessage: null, onSelectModel: noop, onRetry: noop,
+  uploading: false, picking: false, uploadError: null, uploadMessage: null, onSelectModel: noop, onRetry: noop,
   onDraftChange: noop, onPickDocument: noop, onUpload: noop,
 };
 
@@ -66,6 +66,13 @@ it('exposes document upload only to consent managers and localizes the DNG form'
   expect(html).toContain(catalog.t('de', 'mobile.consent.privacyNote'));
   const readOnly = renderView({ canManage: false });
   expect(readOnly).not.toContain(consentT('en', 'consent.addMetadata'));
+});
+
+it('disables model and upload controls while a document picker is pending', () => {
+  const html = renderView({ picking: true });
+  const buttons = [...html.matchAll(/<button\b([^>]*)>/g)];
+  expect(buttons.length).toBeGreaterThan(2);
+  for (const button of buttons) expect(button[1]).toMatch(/disabled/);
 });
 
 it('validates consent metadata before an upload can be submitted', () => {

@@ -16,8 +16,8 @@ function fixture() {
   let finishSnapshot!: (snapshot: { records: { id: string }[]; statuses: string[] }) => void;
   const snapshot = new Promise<{ records: { id: string }[]; statuses: string[] }>(resolve => { finishSnapshot = resolve; });
   const uploadIntent = { current: { modelId: 'synthetic-a', input: {}, idempotencyKey: 'synthetic-key' } as unknown };
-  const upload = new Function('useCallback', 'canManage', 'selectedModelId', 'uploading', 'setUploadError', 'setUploadMessage', 'uploadIntent', 'consentDraftError', 'draft', 'selectedDocument', 'consentText', 'locale', 'createIdempotencyKey', 'setUploadPending', 'setUploading', 'uploadConsentRecord', 'setRecords', 'setSelectedDocument', 'setDraft', 'newConsentDraft', 'loadConsentSnapshot', 'setStatuses', 'ApiError', 'setSnapshotRefreshKey', 'snapshotGeneration', code + '; return handleUpload;')(
-    (fn: unknown) => fn, true, 'synthetic-a', false, () => {}, () => {}, uploadIntent,
+  const upload = new Function('useCallback', 'canManage', 'selectedModelId', 'uploading', 'pickerActive', 'setUploadError', 'setUploadMessage', 'uploadIntent', 'consentDraftError', 'draft', 'selectedDocument', 'consentText', 'locale', 'createIdempotencyKey', 'setUploadPending', 'setUploading', 'uploadConsentRecord', 'setRecords', 'setSelectedDocument', 'setDraft', 'newConsentDraft', 'loadConsentSnapshot', 'setStatuses', 'ApiError', 'setSnapshotRefreshKey', 'snapshotGeneration', code + '; return handleUpload;')(
+    (fn: unknown) => fn, true, 'synthetic-a', false, { current: false }, () => {}, () => {}, uploadIntent,
     () => null, {}, {}, (key: string) => key, 'en', () => 'synthetic-key', () => {}, () => {},
     async () => ({ id: 'synthetic-saved' }),
     (update: typeof records | ((previous: typeof records) => typeof records)) => { records = typeof update === 'function' ? update(records) : update; },
