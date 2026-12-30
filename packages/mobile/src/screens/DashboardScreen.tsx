@@ -97,8 +97,13 @@ export function DashboardView({
   const locale = uiLocale?.locale ?? 'en';
   const t = useCallback((key: string, values?: Record<string, string | number>) => localeCatalog.t(locale, key, values), [locale, localeCatalog]);
   const dateTime = useCallback(
-    (value: string | number | Date) => formatDate(new Date(value), locale, UTC_DATE_TIME),
-    [locale],
+    (value: string | number | Date) => {
+      const date = new Date(value);
+      return Number.isNaN(date.valueOf())
+        ? t('relay.card.dateUnavailable')
+        : formatDate(date, locale, UTC_DATE_TIME);
+    },
+    [locale, t],
   );
   const count = useCallback((value: number) => formatNumber(value, locale), [locale]);
 
