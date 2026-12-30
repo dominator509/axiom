@@ -238,6 +238,15 @@ describe('mobile F-87 consent endpoints', () => {
     await expect(getConsentStatus('synthetic-model', 'reddit')).resolves.toEqual({ platform: 'reddit', ok: true, missing: [] });
   });
 
+  it('rejects consent eligibility that contradicts the missing-document list', () => {
+    for (const value of [
+      { platform: 'reddit', ok: true, missing: ['model_release'] },
+      { platform: 'reddit', ok: false, missing: [] },
+    ]) expect(() => parseMobileConsentStatus(value)).toThrow('inconsistent consent status');
+    expect(parseMobileConsentStatus({ platform: 'reddit', ok: true, missing: [] }).ok).toBe(true);
+    expect(parseMobileConsentStatus({ platform: 'reddit', ok: false, missing: ['model_release'] }).ok).toBe(false);
+  });
+
   it('loads model-scoped records and asks the server for the authoritative platform status', async () => {
     fetchMock
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: [record], meta: { total: 1 } }), { status: 200 }))
