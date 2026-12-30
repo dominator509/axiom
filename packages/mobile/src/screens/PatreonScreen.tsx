@@ -160,12 +160,20 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
       const models = page.data.slice(0, 100);
       const selected = selectVisibleModel(models, selectedModelRef.current);
       selectedModelRef.current = selected?.id ?? null;
+      if (!selected) communityLoadGeneration.current += 1;
       setState(prev => ({
         ...prev,
         models,
         selectedModelId: selected?.id ?? null,
         modelsLoading: false,
         error: null,
+        ...(!selected ? {
+          communityLoading: false,
+          connectionId: null,
+          status: null,
+          records: EMPTY_RECORDS,
+          actionMessage: null,
+        } : {}),
       }));
       if (selected) void loadCommunity(selected.id);
     } catch {
