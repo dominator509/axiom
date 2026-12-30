@@ -224,6 +224,20 @@ describe('mobile F-87 consent endpoints', () => {
     expect(() => parseMobileConsentStatus({ platform: 'instagram', ok: false, missing: [1] })).toThrow('status fields');
   });
 
+  it('rejects consent status responses for a different or missing platform', async () => {
+    for (const data of [
+      { platform: 'instagram', ok: true, missing: [] },
+      { ok: true, missing: [] },
+    ]) {
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data }), { status: 200 }));
+      await expect(getConsentStatus('synthetic-model', 'reddit')).rejects.toThrow('consent status platform');
+    }
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+      data: { platform: 'reddit', ok: true, missing: [] },
+    }), { status: 200 }));
+    await expect(getConsentStatus('synthetic-model', 'reddit')).resolves.toEqual({ platform: 'reddit', ok: true, missing: [] });
+  });
+
   it('loads model-scoped records and asks the server for the authoritative platform status', async () => {
     fetchMock
       .mockResolvedValueOnce(new Response(JSON.stringify({ data: [record], meta: { total: 1 } }), { status: 200 }))

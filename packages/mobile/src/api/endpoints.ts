@@ -608,6 +608,9 @@ export async function getConsentStatus(modelId: string, platform: string): Promi
   const query = new URLSearchParams({ platform });
   const body = await apiFetch<unknown>(`/api/v1/models/${encodeURIComponent(modelId)}/consent-status?${query}`);
   if (!isRecord(body)) throw new Error('response shape: consent status envelope must be an object');
+  if (!isRecord(body['data']) || body['data']['platform'] !== platform) {
+    throw new Error('response shape: consent status platform does not match request');
+  }
   return parseMobileConsentStatus(body['data']);
 }
 
