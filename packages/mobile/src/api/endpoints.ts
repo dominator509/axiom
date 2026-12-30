@@ -623,7 +623,13 @@ export async function getSocialConnections(modelId: string): Promise<MobileSocia
   if (!isRecord(body) || !Array.isArray(body['data'])) {
     throw new Error('response shape: social connections envelope must be an object');
   }
-  return body['data'].slice(0, 100).map(parseMobileSocialConnection);
+  return body['data'].slice(0, 100).map(item => {
+    const connection = parseMobileSocialConnection(item);
+    if (connection.modelId !== modelId) {
+      throw new Error('response shape: social connection model does not match request');
+    }
+    return connection;
+  });
 }
 
 /** GET /api/v1/connectors/patreon/status — redacted status/counts only. */

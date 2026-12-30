@@ -141,6 +141,18 @@ describe('mobile F-91 Patreon endpoints', () => {
     expect(String(fetchMock.mock.calls[1]?.[0])).toContain('modelId=model-1');
   });
 
+  it('rejects a social connection list containing another model', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+      data: [connection, { ...connection, id: 'synthetic-other', modelId: 'synthetic-other-model' }],
+    }), { status: 200 }));
+    await expect(getSocialConnections('model-1')).rejects.toThrow('response shape: social connection model does not match request');
+  });
+
+  it('accepts an empty social connection list', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: [] }), { status: 200 }));
+    await expect(getSocialConnections('model-1')).resolves.toEqual([]);
+  });
+
   it('represents disconnected, connected and forbidden-action states without secrets', () => {
     expect(() => parseMobilePatreonStatus({ connection, counts: { campaigns: 1, members: 2, posts: 3 }, sync: [], deniedActions: ['publish'] })).not.toThrow();
     expect(parseMobilePatreonStatus({ connection, counts: { campaigns: 1, members: 2, posts: 3 }, sync: [{ resource: 'members', lastError: 'provider detail must not reach mobile' }], lastWebhook: null, deniedActions: ['publish'] })).toMatchObject({
