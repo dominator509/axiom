@@ -78,6 +78,27 @@ describe('restoreSession', () => {
     expect(globalThis.localStorage.getItem('axiom.session.cookie')).toBeNull();
   });
 
+  it.each(['rejected request', 'unauthorized response'] as const)(
+    'preserves a newer cookie after an old session check fails: %s', async (failure) => {
+      installLocalStorage('axiom_session=synthetic-old');
+      let finishResponse!: (response: Response) => void;
+      let failResponse!: (error: Error) => void;
+      let markStarted!: () => void;
+      const started = new Promise<void>(resolve => { markStarted = resolve; });
+      const response = new Promise<Response>((resolve, reject) => { finishResponse = resolve; failResponse = reject; });
+      vi.stubGlobal('fetch', vi.fn(() => { markStarted(); return response; }));
+
+      const restoring = restoreSession();
+      await started;
+      await captureSetCookie(new Headers({ 'set-cookie': 'axiom_session=synthetic-new; Path=/; HttpOnly' }));
+      if (failure === 'rejected request') failResponse(new Error('synthetic network failure'));
+      else finishResponse(jsonResponse({ message: 'expired' }, 401));
+      await expect(restoring).resolves.toBeNull();
+      expect(getStoredCookie()).toBe('axiom_session=synthetic-new');
+      expect(globalThis.localStorage.getItem('axiom.session.cookie')).toBe('axiom_session=synthetic-new');
+    },
+  );
+
   it('does not clear a newer cookie when an older null response arrives', async () => {
     installLocalStorage('axiom_session=synthetic-old');
     let finishResponse!: (response: Response) => void;
