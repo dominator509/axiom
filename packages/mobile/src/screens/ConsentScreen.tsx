@@ -548,11 +548,12 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
       snapshotGeneration.current += 1;
       setSnapshotRefreshKey(key => key + 1);
     } catch (failure) {
-      if (failure instanceof ApiError && [400, 401, 403, 404, 409, 413, 415, 422].includes(failure.status)) {
+      const rejected = failure instanceof ApiError && [400, 401, 403, 404, 413, 415, 422].includes(failure.status);
+      if (rejected) {
         uploadIntent.current = null;
         setUploadPending(false);
       }
-      setUploadError(failure instanceof ApiError
+      setUploadError(rejected && failure instanceof ApiError
         ? consentText(locale, 'consent.saveHttp', { status: failure.status })
         : consentText(locale, 'consent.saveUnconfirmed'));
     } finally {
