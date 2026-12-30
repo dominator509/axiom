@@ -60,8 +60,8 @@ it.each(['cancel', 'failure'] as const)('releases the picker lock on %s', async 
 
 it('does not start an upload while a picker is pending', async () => {
   const touch = vi.fn();
-  const upload = new Function('useCallback', 'canManage', 'selectedModelId', 'uploading', 'pickerActive', 'setUploadError', 'draft', 'locale', 'selectedDocument', uploadCode + '; return handleUpload;')(
-    (fn: unknown) => fn, true, 'synthetic-a', false, { current: true }, touch, {}, 'en', null,
+  const upload = new Function('useCallback', 'canManage', 'selectedModelId', 'uploading', 'pickerActive', 'uploadInFlight', 'setUploadError', 'draft', 'locale', 'selectedDocument', uploadCode + '; return handleUpload;')(
+    (fn: unknown) => fn, true, 'synthetic-a', false, { current: true }, { current: false }, touch, {}, 'en', null,
   ) as () => Promise<void>;
   await upload();
   expect(touch).not.toHaveBeenCalled();
