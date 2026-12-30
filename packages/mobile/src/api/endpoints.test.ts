@@ -129,6 +129,15 @@ describe('mobile F-91 Patreon endpoints', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    { resource: 'posts', nextCursor: null },
+    { resource: 'posts', count: -1, nextCursor: null },
+    { resource: 'members', count: 1, nextCursor: null },
+  ])('rejects an invalid or mismatched sync receipt: %j', async data => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data }), { status: 200 }));
+    await expect(syncPatreon('synthetic-connection', 'posts', null, 'synthetic-key')).rejects.toThrow('response shape:');
+  });
+
   it('keeps model selection and connection parsing bounded to server data', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
       data: [{ id: 'model-1', displayName: 'D James', handle: 'djames', isActive: true }],
