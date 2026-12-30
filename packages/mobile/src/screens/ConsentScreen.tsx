@@ -408,6 +408,7 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
     modelId: string;
     input: ConsentRecordUploadInput;
     idempotencyKey: string;
+    uncertain: boolean;
   } | null>(null);
   const canManage = canManageConsent(user.role);
 
@@ -535,7 +536,7 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
         ...(draft.expiresAt ? { expiresAt: `${draft.expiresAt}T23:59:59.999Z` } : {}),
         document: selectedDocument!,
       };
-      uploadIntent.current = { modelId: selectedModelId, input, idempotencyKey: createIdempotencyKey() };
+      uploadIntent.current = { modelId: selectedModelId, input, idempotencyKey: createIdempotencyKey(), uncertain: false };
       setUploadPending(true);
     }
     const intent = uploadIntent.current;
@@ -553,11 +554,14 @@ export default function ConsentScreen({ user }: { user: SessionUser }) {
       setSnapshotRefreshKey(key => key + 1);
     } catch (failure) {
       const rejected = failure instanceof ApiError && [400, 401, 403, 404, 413, 415, 422].includes(failure.status);
-      if (rejected) {
+      const canRelease = rejected && !intent.uncertain && !(failure instanceof ApiError && failure.priorAttemptUncertain);
+      if (canRelease) {
         uploadIntent.current = null;
         setUploadPending(false);
+      } else {
+        intent.uncertain = true;
       }
-      setUploadError(rejected && failure instanceof ApiError
+      setUploadError(canRelease && failure instanceof ApiError
         ? consentText(locale, 'consent.saveHttp', { status: failure.status })
         : consentText(locale, 'consent.saveUnconfirmed'));
     } finally {

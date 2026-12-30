@@ -173,6 +173,16 @@ describe('apiFetch', () => {
     expect(secondHeaders.get('Idempotency-Key')).toBe(firstHeaders.get('Idempotency-Key'));
   });
 
+  it('marks an HTTP rejection after an earlier uncertain transport attempt', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('synthetic connection loss'))
+      .mockResolvedValueOnce(jsonResponse({ message: 'synthetic rejection' }, 401));
+    const error = await apiFetch('/api/v1/models/synthetic/consent-records', {
+      method: 'POST', body: {}, idempotencyKey: 'synthetic-key',
+    }).catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ status: 401, priorAttemptUncertain: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('aborts a hung request at the configured timeout', async () => {
     vi.useFakeTimers();
     try {

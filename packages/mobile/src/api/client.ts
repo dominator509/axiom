@@ -33,12 +33,14 @@ export function resolveBaseUrl(): string {
 export class ApiError extends Error {
   readonly status: number;
   readonly body: unknown;
+  readonly priorAttemptUncertain: boolean;
 
-  constructor(message: string, status: number, body: unknown) {
+  constructor(message: string, status: number, body: unknown, priorAttemptUncertain = false) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.body = body;
+    this.priorAttemptUncertain = priorAttemptUncertain;
   }
 }
 
@@ -203,6 +205,7 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
 
   let res: Response | undefined;
   let lastError: unknown;
+  let priorAttemptUncertain = false;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     const attemptSignal = createAttemptSignal(options.signal, timeoutMs);
     try {
@@ -223,6 +226,7 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
         // Network-level failure (BFF down, DNS, CORS preflight) — not an ApiError.
         throw new Error(`network error: ${err instanceof Error ? err.message : String(err)}`);
       }
+      priorAttemptUncertain = true;
     } finally {
       attemptSignal.cleanup();
     }
@@ -247,7 +251,7 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
   }
 
   if (!res.ok) {
-    throw new ApiError(extractErrorMessage(body, res.status, raw), res.status, body);
+    throw new ApiError(extractErrorMessage(body, res.status, raw), res.status, body, priorAttemptUncertain);
   }
   if (options.validateBeforeCookieCapture) {
     options.validateBeforeCookieCapture(body);
