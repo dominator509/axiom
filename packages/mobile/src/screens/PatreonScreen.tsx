@@ -181,11 +181,16 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
 
   async function openPatreonAuthorize() {
     if (!state.selectedModelId) return;
+    const generation = communityLoadGeneration.current;
     try {
       await Linking.openURL(patreonAuthorizeUrl(state.selectedModelId));
-      setState(prev => ({ ...prev, actionMessage: t('mobile.patreon.secureOpened') }));
+      if (generation === communityLoadGeneration.current) {
+        setState(prev => ({ ...prev, actionMessage: t('mobile.patreon.secureOpened') }));
+      }
     } catch {
-      setState(prev => ({ ...prev, error: t('mobile.patreon.secureOpenFailed') }));
+      if (generation === communityLoadGeneration.current) {
+        setState(prev => ({ ...prev, error: t('mobile.patreon.secureOpenFailed') }));
+      }
     }
   }
 
