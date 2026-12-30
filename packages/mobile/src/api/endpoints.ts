@@ -574,7 +574,7 @@ export async function reportCrash(input: ReportCrashInput): Promise<CrashReportE
 
 /** GET /api/v1/models — the BFF applies the signed-in user's model scope. */
 export async function getModels(): Promise<CursorPage<MobileModelProfile>> {
-  const body = await apiFetch<unknown>('/api/v1/models');
+  const body = await apiFetch<unknown>('/api/v1/models?limit=100');
   return parseCursorPage(body, parseMobileModel);
 }
 

@@ -111,6 +111,24 @@ describe('mobile F-91 Patreon endpoints', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
 
+  it('requests the 100-model limit used by mobile selectors', async () => {
+    const models = Array.from({ length: 75 }, (_, index) => ({
+      id: `synthetic-model-${index}`, displayName: `Synthetic ${index}`, handle: '', isActive: true,
+    }));
+    fetchMock.mockImplementationOnce(async (input: string) => {
+      const requested = new URL(input).searchParams.get('limit');
+      const limit = requested === null ? 50 : Number(requested);
+      return new Response(JSON.stringify({
+        data: models.slice(0, limit),
+        meta: { total: Math.min(limit, models.length), limit, next_cursor: limit < models.length ? 'synthetic-next' : null },
+      }), { status: 200 });
+    });
+    const page = await getModels();
+    expect(page.data).toHaveLength(75);
+    expect(new URL(String(fetchMock.mock.calls[0]?.[0])).searchParams.get('limit')).toBe('100');
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('keeps model selection and connection parsing bounded to server data', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
       data: [{ id: 'model-1', displayName: 'D James', handle: 'djames', isActive: true }],
