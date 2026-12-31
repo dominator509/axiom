@@ -4,7 +4,7 @@
 // TYPE-ONLY so Metro never tries to bundle the Hono server at runtime.
 
 import type { AppType } from '@axiom/api';
-import { normalizeLocale, SUPPORTED_LOCALES, type SupportedLocale } from '@axiom/core';
+import { FALLBACK_LOCALE, normalizeLocale, SUPPORTED_LOCALES, type SupportedLocale } from '@axiom/core';
 import { apiFetch, createIdempotencyKey, resolveBaseUrl } from './client';
 import { consentRecordUploadFormData, type ConsentRecordUploadInput } from '../consent-upload';
 
@@ -432,7 +432,8 @@ export function parseUiLocaleSnapshot(value: unknown): UiLocaleSnapshot {
   const orgLocale = parseOptional('orgLocale');
   if ((source === 'user' && userLocale !== locale)
     || (source === 'org' && (userLocale !== null || orgLocale !== locale))
-    || ((source === 'accept-language' || source === 'default') && (userLocale !== null || orgLocale !== null))) {
+    || ((source === 'accept-language' || source === 'default') && (userLocale !== null || orgLocale !== null))
+    || (source === 'default' && locale !== FALLBACK_LOCALE)) {
     throw new Error('response shape: inconsistent ui locale');
   }
   return {
