@@ -4,7 +4,7 @@
 // TYPE-ONLY so Metro never tries to bundle the Hono server at runtime.
 
 import type { AppType } from '@axiom/api';
-import { normalizeLocale, SUPPORTED_LOCALES, type SupportedLocale } from '@axiom/core';
+import { FALLBACK_LOCALE, normalizeLocale, SUPPORTED_LOCALES, type SupportedLocale } from '@axiom/core';
 import { apiFetch, createIdempotencyKey, resolveBaseUrl } from './client';
 import { consentRecordUploadFormData, type ConsentRecordUploadInput } from '../consent-upload';
 
@@ -293,8 +293,13 @@ export function parseMobilePatreonRecord(value: unknown, resource: PatreonResour
 /** Project only consent metadata safe for the mobile display; identifiers and encrypted bytes are discarded. */
 export function parseMobileConsentRecord(value: unknown): MobileConsentRecord {
   if (!isRecord(value)) throw new Error('response shape: consent record must be an object');
+  const isCalendarDate = (date: unknown): date is string => {
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const parsed = new Date(`${date}T00:00:00.000Z`);
+    return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === date;
+  };
   const validFrom = requireString(value, 'validFrom');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(validFrom)) throw new Error('response shape: consent validFrom must be a date');
+  if (!isCalendarDate(validFrom)) throw new Error('response shape: consent validFrom must be a date');
   const grantedAt = value['grantedAt'];
   const expiresAt = value['expiresAt'];
   const revokedAt = value['revokedAt'];
@@ -311,7 +316,7 @@ export function parseMobileConsentRecord(value: unknown): MobileConsentRecord {
   if (typeof value['granted'] !== 'boolean' || typeof value['hasDocument'] !== 'boolean') {
     throw new Error('response shape: consent grant/document state must be boolean');
   }
-  if (validTo !== null && validTo !== undefined && (typeof validTo !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(validTo))) {
+  if (validTo !== null && validTo !== undefined && !isCalendarDate(validTo)) {
     throw new Error('response shape: consent validTo must be a date or null');
   }
   return {
@@ -345,9 +350,13 @@ export function parseMobileConsentStatus(value: unknown): MobileConsentStatus {
 
 export function parseMobilePatreonSyncResult(value: unknown): MobilePatreonSyncResult {
   if (!isRecord(value)) throw new Error('response shape: Patreon sync result must be an object');
+  const count = value['count'];
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
+    throw new Error('response shape: Patreon sync count must be a nonnegative integer');
+  }
   return {
     resource: parsePatreonResource(value['resource']),
-    count: boundedCount(value['count']),
+    count,
     nextCursor: parsePatreonCursor(value['nextCursor']),
     replay: value['replay'] === true,
   };
@@ -431,7 +440,8 @@ export function parseUiLocaleSnapshot(value: unknown): UiLocaleSnapshot {
   const orgLocale = parseOptional('orgLocale');
   if ((source === 'user' && userLocale !== locale)
     || (source === 'org' && (userLocale !== null || orgLocale !== locale))
-    || ((source === 'accept-language' || source === 'default') && (userLocale !== null || orgLocale !== null))) {
+    || ((source === 'accept-language' || source === 'default') && (userLocale !== null || orgLocale !== null))
+    || (source === 'default' && locale !== FALLBACK_LOCALE)) {
     throw new Error('response shape: inconsistent ui locale');
   }
   return {
@@ -673,7 +683,9 @@ export async function syncPatreon(
     idempotencyKey,
   });
   if (!isRecord(body)) throw new Error('response shape: Patreon sync envelope must be an object');
-  return parseMobilePatreonSyncResult(body['data']);
+  const result = parseMobilePatreonSyncResult(body['data']);
+  if (result.resource !== resource) throw new Error('response shape: Patreon sync resource does not match request');
+  return result;
 }
 
 /** Browser OAuth handoff; no Patreon secret or token enters the mobile app. */

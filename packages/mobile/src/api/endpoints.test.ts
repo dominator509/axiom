@@ -71,6 +71,7 @@ describe('mobile F-89 locale endpoints', () => {
       { ...snapshot, source: 'org', userLocale: null, orgLocale: null },
       { ...snapshot, source: 'accept-language', userLocale: null },
       { ...snapshot, source: 'default', orgLocale: null },
+      { ...snapshot, source: 'default', locale: 'ja', userLocale: null, orgLocale: null },
     ];
     for (const value of inconsistent) {
       expect(() => parseUiLocaleSnapshot(value)).toThrow('inconsistent ui locale');
@@ -127,6 +128,15 @@ describe('mobile F-91 Patreon endpoints', () => {
     expect(page.data).toHaveLength(75);
     expect(new URL(String(fetchMock.mock.calls[0]?.[0])).searchParams.get('limit')).toBe('100');
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    { resource: 'posts', nextCursor: null },
+    { resource: 'posts', count: -1, nextCursor: null },
+    { resource: 'members', count: 1, nextCursor: null },
+  ])('rejects an invalid or mismatched sync receipt: %j', async data => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data }), { status: 200 }));
+    await expect(syncPatreon('synthetic-connection', 'posts', null, 'synthetic-key')).rejects.toThrow('response shape:');
   });
 
   it('keeps model selection and connection parsing bounded to server data', async () => {
@@ -238,6 +248,19 @@ describe('mobile F-87 consent endpoints', () => {
     expect(parsed).not.toHaveProperty('subjectRef');
     expect(parsed).not.toHaveProperty('sha256');
     expect(JSON.stringify(parsed)).not.toContain('private-');
+  });
+
+  it.each([
+    { validFrom: '2026-02-30' },
+    { validTo: '2026-13-01' },
+    { validTo: '2025-02-29' },
+  ])('rejects an impossible consent calendar date: %j', dates => {
+    expect(() => parseMobileConsentRecord({ ...record, ...dates })).toThrow('response shape: consent');
+  });
+
+  it('accepts a real leap day in consent dates', () => {
+    expect(parseMobileConsentRecord({ ...record, validFrom: '2024-02-29', validTo: '2024-02-29' }))
+      .toMatchObject({ validFrom: '2024-02-29', validTo: '2024-02-29' });
   });
 
   it('rejects an unparseable expiry rather than treating consent as current', () => {

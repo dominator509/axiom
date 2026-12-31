@@ -11,16 +11,20 @@ if (start < 0 || end <= start) throw new Error('Patreon model-load callback not 
 const code = stripTypeScriptTypes(source.slice(start, end), { mode: 'strip' });
 
 function fixture() {
-  let state = { selectedModelId: 'synthetic-b', models: [] as { id: string }[], modelsLoading: false, error: null as string | null };
+  let state = { selectedModelId: 'synthetic-b', models: [] as { id: string }[], modelsLoading: false, error: null as string | null,
+    communityLoading: true, connectionId: 'synthetic-connection' as string | null, status: { synthetic: true } as object | null,
+    records: { campaign: ['synthetic'], members: [], posts: [] } as Record<string, string[]>, actionMessage: 'synthetic-old' as string | null };
   const selectedModelRef = { current: 'synthetic-b' as string | null };
+  const communityLoadGeneration = { current: 5 };
+  const EMPTY_RECORDS = { campaign: [], members: [], posts: [] };
   let resolvePage!: (page: { data: { id: string }[] }) => void;
   const page = new Promise<{ data: { id: string }[] }>(resolve => { resolvePage = resolve; });
   const loadCommunity = vi.fn();
-  const load = new Function('useCallback', 'setState', 'getModels', 'selectVisibleModel', 'loadCommunity', 't', 'selectedModelRef', 'modelLoadGeneration', code + '; return loadModels;')(
+  const load = new Function('useCallback', 'setState', 'getModels', 'selectVisibleModel', 'loadCommunity', 't', 'selectedModelRef', 'modelLoadGeneration', 'communityLoadGeneration', 'EMPTY_RECORDS', code + '; return loadModels;')(
     (fn: unknown) => fn, (update: (previous: typeof state) => typeof state) => { state = update(state); },
-    () => page, selectVisibleModel, loadCommunity, (key: string) => key, selectedModelRef, { current: 0 },
+    () => page, selectVisibleModel, loadCommunity, (key: string) => key, selectedModelRef, { current: 0 }, communityLoadGeneration, EMPTY_RECORDS,
   ) as () => Promise<void>;
-  return { load, resolvePage, selectedModelRef, loadCommunity, state: () => state };
+  return { load, resolvePage, selectedModelRef, loadCommunity, communityLoadGeneration, state: () => state };
 }
 
 it('retains the most recent selected model when a model-list reload finishes', async () => {
@@ -51,6 +55,9 @@ it('clears selection without loading community data when no models remain', asyn
   expect(app.state().selectedModelId).toBeNull();
   expect(app.selectedModelRef.current).toBeNull();
   expect(app.loadCommunity).not.toHaveBeenCalled();
+  expect(app.communityLoadGeneration.current).toBe(6);
+  expect(app.state()).toMatchObject({ communityLoading: false, connectionId: null, status: null,
+    records: { campaign: [], members: [], posts: [] }, actionMessage: null });
 });
 
 function overlappingFixture() {
@@ -60,9 +67,10 @@ function overlappingFixture() {
   const pending: { resolve: (page: { data: { id: string }[] }) => void; reject: (error: Error) => void }[] = [];
   const getModels = () => new Promise<{ data: { id: string }[] }>((resolve, reject) => { pending.push({ resolve, reject }); });
   const loadCommunity = vi.fn();
-  const load = new Function('useCallback', 'setState', 'getModels', 'selectVisibleModel', 'loadCommunity', 't', 'selectedModelRef', 'modelLoadGeneration', code + '; return loadModels;')(
+  const load = new Function('useCallback', 'setState', 'getModels', 'selectVisibleModel', 'loadCommunity', 't', 'selectedModelRef', 'modelLoadGeneration', 'communityLoadGeneration', 'EMPTY_RECORDS', code + '; return loadModels;')(
     (fn: unknown) => fn, (update: (previous: typeof state) => typeof state) => { state = update(state); },
     getModels, selectVisibleModel, loadCommunity, (key: string) => key, selectedModelRef, modelLoadGeneration,
+    { current: 0 }, { campaign: [], members: [], posts: [] },
   ) as () => Promise<void>;
   return { load, pending, loadCommunity, modelLoadGeneration, state: () => state };
 }
