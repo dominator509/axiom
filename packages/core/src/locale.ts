@@ -160,6 +160,7 @@ export const MESSAGE_KEYS = [
   'home.active',
   'home.inactive',
   'home.freshProfile',
+  'home.pendingConfirmation',
   'home.openWorkspace',
   'home.generateMedia',
   'home.reviewContent',
