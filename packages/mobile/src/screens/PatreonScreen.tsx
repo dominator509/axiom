@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
@@ -61,8 +61,8 @@ function resourceTitle(resource: PatreonResource, t: (key: string) => string): s
 
 function updatedLabel(value: string, locale: SupportedLocale, t: (key: string, values?: Record<string, string | number>) => string): string {
   const parsed = new Date(value);
-  const formatted = Number.isNaN(parsed.getTime()) ? value : formatDate(parsed, locale, { timeZone: 'UTC' });
-  return t('mobile.patreon.updated', { value: formatted });
+  if (Number.isNaN(parsed.getTime())) return t('relay.card.dateUnavailable');
+  return t('mobile.patreon.updated', { value: formatDate(parsed, locale, { timeZone: 'UTC' }) });
 }
 
 export interface PatreonViewProps {
@@ -95,6 +95,9 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
     actionMessage: null,
     busy: null,
   });
+  const communityLoadGeneration = useRef(0);
+  const modelLoadGeneration = useRef(0);
+  const selectedModelRef = useRef<string | null>(null);
   const managePatreon = useMemo(() => canManagePatreon(user.role), [user.role]);
 
   useEffect(() => {
@@ -102,6 +105,8 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
   }, []);
 
   const loadCommunity = useCallback(async (modelId: string): Promise<boolean> => {
+    selectedModelRef.current = modelId;
+    const generation = ++communityLoadGeneration.current;
     setState(prev => ({
       ...prev,
       selectedModelId: modelId,
@@ -114,6 +119,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
     }));
     try {
       const connections = await getSocialConnections(modelId);
+      if (generation !== communityLoadGeneration.current) return false;
       const connection = connections.find(item => item.platform === 'patreon') ?? null;
       if (!connection) {
         setState(prev => ({ ...prev, communityLoading: false, connectionId: null }));
@@ -125,6 +131,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
         getPatreonData(connection.id, 'members'),
         getPatreonData(connection.id, 'posts'),
       ]);
+      if (generation !== communityLoadGeneration.current) return false;
       setState(prev => ({
         ...prev,
         communityLoading: false,
@@ -134,6 +141,7 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
       }));
       return true;
     } catch {
+      if (generation !== communityLoadGeneration.current) return false;
       setState(prev => ({
         ...prev,
         communityLoading: false,
@@ -144,46 +152,68 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
   }, [t]);
 
   const loadModels = useCallback(async () => {
+    const generation = ++modelLoadGeneration.current;
     setState(prev => ({ ...prev, modelsLoading: true, error: null }));
     try {
       const page = await getModels();
+      if (generation !== modelLoadGeneration.current) return;
       const models = page.data.slice(0, 100);
-      const selected = selectVisibleModel(models, null);
+      const selected = selectVisibleModel(models, selectedModelRef.current);
+      selectedModelRef.current = selected?.id ?? null;
+      if (!selected) communityLoadGeneration.current += 1;
       setState(prev => ({
         ...prev,
         models,
         selectedModelId: selected?.id ?? null,
         modelsLoading: false,
         error: null,
+        ...(!selected ? {
+          communityLoading: false,
+          connectionId: null,
+          status: null,
+          records: EMPTY_RECORDS,
+          actionMessage: null,
+        } : {}),
       }));
       if (selected) void loadCommunity(selected.id);
     } catch {
+      if (generation !== modelLoadGeneration.current) return;
       setState(prev => ({ ...prev, modelsLoading: false, error: t('status.error') }));
     }
   }, [loadCommunity, t]);
 
   useEffect(() => {
     void loadModels();
+    return () => { modelLoadGeneration.current += 1; communityLoadGeneration.current += 1; };
   }, [loadModels]);
 
   async function openPatreonAuthorize() {
     if (!state.selectedModelId) return;
+    const generation = communityLoadGeneration.current;
     try {
       await Linking.openURL(patreonAuthorizeUrl(state.selectedModelId));
-      setState(prev => ({ ...prev, actionMessage: t('mobile.patreon.secureOpened') }));
+      if (generation === communityLoadGeneration.current) {
+        setState(prev => ({ ...prev, actionMessage: t('mobile.patreon.secureOpened') }));
+      }
     } catch {
-      setState(prev => ({ ...prev, error: t('mobile.patreon.secureOpenFailed') }));
+      if (generation === communityLoadGeneration.current) {
+        setState(prev => ({ ...prev, error: t('mobile.patreon.secureOpenFailed') }));
+      }
     }
   }
 
   async function runSync(resource: PatreonResource) {
     if (!state.connectionId || state.busy !== null) return;
     const cursor = state.status?.sync.find(item => item.resource === resource)?.nextCursor ?? null;
+    const generation = communityLoadGeneration.current;
     setState(prev => ({ ...prev, busy: resource, error: null, actionMessage: null }));
     try {
       const result = await syncPatreon(state.connectionId, resource, cursor);
-      const refreshed = state.selectedModelId ? await loadCommunity(state.selectedModelId) : true;
-      if (refreshed) {
+      if (generation !== communityLoadGeneration.current) return;
+      const refresh = state.selectedModelId ? loadCommunity(state.selectedModelId) : Promise.resolve(true);
+      const refreshGeneration = communityLoadGeneration.current;
+      const refreshed = await refresh;
+      if (refreshed && refreshGeneration === communityLoadGeneration.current) {
         setState(prev => ({
           ...prev,
           error: null,
@@ -193,7 +223,9 @@ export default function PatreonScreen({ user }: PatreonScreenProps) {
         }));
       }
     } catch {
-      setState(prev => ({ ...prev, error: t('mobile.patreon.syncFailed', { resource: resourceTitle(resource, t) }) }));
+      if (generation === communityLoadGeneration.current) {
+        setState(prev => ({ ...prev, error: t('status.error') }));
+      }
     } finally {
       setState(prev => ({ ...prev, busy: null }));
     }
@@ -280,7 +312,7 @@ export function PatreonView({
           <Text style={styles.sectionTitle}>{selectedModel.displayName} · {t('mobile.patreon.eyebrow')}</Text>
           {state.communityLoading ? (
             <View style={[styles.card, styles.centeredRow]}><ActivityIndicator color={palette.rose} /><Text style={styles.muted}>{t('mobile.patreon.loadingCommunity')}</Text></View>
-          ) : state.connectionId === null ? (
+          ) : state.connectionId === null && state.error ? null : state.connectionId === null ? (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>{t('mobile.patreon.notConnected')}</Text>
               <Text style={styles.muted}>{managePatreon ? t('mobile.patreon.connectDescription') : t('mobile.patreon.roleView')}</Text>

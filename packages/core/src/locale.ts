@@ -49,7 +49,7 @@ export function normalizeLocale(input: string | null | undefined): SupportedLoca
 
   // Language-only fallback.
   const base = parts[0].toLowerCase();
-  return LANGUAGE_ALIASES[base];
+  return Object.prototype.hasOwnProperty.call(LANGUAGE_ALIASES, base) ? LANGUAGE_ALIASES[base] : undefined;
 }
 
 export interface LocalePreferenceInput {
@@ -98,9 +98,15 @@ export function pickFromAcceptLanguage(header: string | null | undefined): Suppo
     .map((part, index) => {
       const [tag, ...params] = part.trim().split(';');
       let quality = 1;
+      let hasQuality = false;
       for (const param of params) {
         const [key, value, ...extra] = param.trim().split('=');
         if (key?.trim().toLowerCase() === 'q') {
+          if (hasQuality) {
+            quality = 0;
+            break;
+          }
+          hasQuality = true;
           // Invalid weights must not outrank a valid language preference.
           const valid = extra.length === 0 && /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.test(value?.trim() ?? '');
           quality = valid ? Number(value!.trim()) : 0;
@@ -627,6 +633,7 @@ export const MESSAGE_KEYS = [
   'earnings.accountsLoadFailed',
   'earnings.accountUnavailable',
   'earnings.readFailed',
+  'earnings.observationUnconfirmed',
   'earnings.reloadChoices',
   'earnings.noConnectedTitle',
   'earnings.noConnectedDescription',
@@ -829,7 +836,7 @@ export const MESSAGE_KEYS = [
   'review.requestedPostingTime',
   'review.scheduleRequestHelp',
   'review.savingReviewBundle',
-  'review.checkSameRequest',
+  'review.checkBundleRequest',
   'review.createReviewBundle',
   'review.openApprovals',
   'review.transcodeMp4',
@@ -1179,6 +1186,11 @@ export const MESSAGE_KEYS = [
   'settings.savedAs',
   'settings.saving',
   'settings.retrySameLanguage',
+  'settings.localeSource.user',
+  'settings.localeSource.org',
+  'settings.localeSource.acceptLanguage',
+  'settings.localeSource.default',
+  'settings.localeSaveUnconfirmed',
   'settings.saveLanguage',
   'settings.title',
   'settings.workspaceTitle',
@@ -1207,6 +1219,7 @@ export const MESSAGE_KEYS = [
   'analytics.noMetrics',
   'analytics.engagement',
   'analytics.dailyTrend',
+  'analytics.dailyTrendUnverified',
   'analytics.day',
   'analytics.noAnalytics',
   'analytics.playbookContext',
@@ -1421,6 +1434,7 @@ export const MESSAGE_KEYS = [
   'mobile.privateWorkspace',
   'mobile.orgSettings',
   'mobile.viralSharing',
+  'mobile.viralUpdateUnconfirmed',
   'mobile.viralSharingHint',
   'mobile.publishingEnabled',
   'mobile.publishingHint',
@@ -1438,12 +1452,16 @@ export const MESSAGE_KEYS = [
   'mobile.signOut',
   'mobile.languageSaved',
   'mobile.digestEnqueued',
+  'mobile.digestRequestUnconfirmed',
+  'mobile.digestRefreshFailed',
   'mobile.noMessage',
   'mobile.lastSeen',
   'mobile.crashCount',
   'mobile.language',
+  'mobile.dashboardLoadFailed',
   'mobile.greeting',
   'mobile.relayLoading',
+  'mobile.relayLoadFailed',
   'mobile.relayEyebrow',
   'mobile.relayTitle',
   'mobile.relaySubtitle',
@@ -2315,12 +2333,16 @@ export class LocaleCatalog {
    */
   t(locale: SupportedLocale, key: string, values?: InterpolationValues): string {
     values = { productName: 'FanThynks', ...values };
-    const localized = this.catalogs[locale]?.[key];
+    const localeCatalog = this.catalogs[locale];
+    const localized = localeCatalog && Object.prototype.hasOwnProperty.call(localeCatalog, key)
+      ? localeCatalog[key] : undefined;
     if (typeof localized === 'string') {
       return interpolate(localized, values);
     }
 
-    const fallback = this.catalogs[FALLBACK_LOCALE]?.[key];
+    const fallbackCatalog = this.catalogs[FALLBACK_LOCALE];
+    const fallback = Object.prototype.hasOwnProperty.call(fallbackCatalog, key)
+      ? fallbackCatalog[key] : undefined;
     if (typeof fallback === 'string') {
       if (locale !== FALLBACK_LOCALE) {
         this.emit({ type: 'missing_translation', key, locale });
@@ -2329,7 +2351,7 @@ export class LocaleCatalog {
     }
 
     this.emit({ type: 'missing_key', key, locale });
-    return localized ?? fallback ?? '';
+    return '';
   }
 
   private emit(event: DiagnosticEvent): void {

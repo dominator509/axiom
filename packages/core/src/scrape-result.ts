@@ -89,5 +89,5 @@ export function classifyPersistedScrapeRunState(
   }
 
   if (observed === 0) return 'failed';
-  return failed > 0 ? 'partial' : 'completed';
+  return failed > 0 || observed < results.length ? 'partial' : 'completed';
 }

@@ -40,6 +40,16 @@ describe('resolveBaseUrl', () => {
     expect(resolveBaseUrl()).toBe('http://localhost:3001');
   });
 
+  it('uses the local default for a whitespace-only API URL', () => {
+    process.env.EXPO_PUBLIC_API_URL = '  \t  ';
+    expect(resolveBaseUrl()).toBe('http://localhost:3001');
+  });
+
+  it('trims surrounding whitespace before removing trailing slashes from the API URL', () => {
+    process.env.EXPO_PUBLIC_API_URL = '  https://bff.axiom.example///  ';
+    expect(resolveBaseUrl()).toBe('https://bff.axiom.example');
+  });
+
   it('uses EXPO_PUBLIC_API_URL when set, stripping trailing slashes', () => {
     process.env.EXPO_PUBLIC_API_URL = 'https://bff.axiom.example/';
     expect(resolveBaseUrl()).toBe('https://bff.axiom.example');
@@ -163,6 +173,16 @@ describe('apiFetch', () => {
     expect(secondHeaders.get('Idempotency-Key')).toBe(firstHeaders.get('Idempotency-Key'));
   });
 
+  it('marks an HTTP rejection after an earlier uncertain transport attempt', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('synthetic connection loss'))
+      .mockResolvedValueOnce(jsonResponse({ message: 'synthetic rejection' }, 401));
+    const error = await apiFetch('/api/v1/models/synthetic/consent-records', {
+      method: 'POST', body: {}, idempotencyKey: 'synthetic-key',
+    }).catch((failure: unknown) => failure);
+    expect(error).toMatchObject({ status: 401, priorAttemptUncertain: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('aborts a hung request at the configured timeout', async () => {
     vi.useFakeTimers();
     try {
@@ -184,6 +204,28 @@ describe('apiFetch', () => {
       await expect(outcome).resolves.toMatchObject({ message: 'network error: aborted' });
       expect(fetchMock).toHaveBeenCalledTimes(1);
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('times out when response headers arrive but the body stalls', async () => {
+    vi.useFakeTimers();
+    let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+    try {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) { streamController = controller; },
+      });
+      fetchMock.mockResolvedValueOnce(new Response(stream));
+      let settled = false;
+      const outcome = apiFetch('/api/v1/digests', { timeoutMs: 25 }).then(
+        () => { settled = true; return null; },
+        (error: unknown) => { settled = true; return error; },
+      );
+      await vi.advanceTimersByTimeAsync(26);
+      expect(settled).toBe(true);
+      expect(await outcome).toMatchObject({ message: expect.stringContaining('timed out') });
+    } finally {
+      try { streamController?.close(); } catch { /* The timed-out reader may have cancelled it. */ }
       vi.useRealTimers();
     }
   });

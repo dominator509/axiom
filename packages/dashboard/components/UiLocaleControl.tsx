@@ -17,6 +17,13 @@ const LOCALE_LABELS: Record<SupportedLocale, string> = {
   de: 'Deutsch',
 };
 
+const LOCALE_SOURCE_KEYS: Record<UiLocaleSnapshot['source'], string> = {
+  user: 'settings.localeSource.user',
+  org: 'settings.localeSource.org',
+  'accept-language': 'settings.localeSource.acceptLanguage',
+  default: 'settings.localeSource.default',
+};
+
 export default function UiLocaleControl({ initial }: { initial: UiLocaleSnapshot }) {
   const router = useRouter();
   const { t, setLocale } = useLocale();
@@ -46,22 +53,29 @@ export default function UiLocaleControl({ initial }: { initial: UiLocaleSnapshot
       }, { idempotencyKey: request.key });
       if (!response.ok) {
         const data = await readDashboardError(response);
-        if ([400, 401, 403, 409, 422].includes(response.status)) {
+        // An in-progress conflict refers to this same intent, not a rejection.
+        // Keep the exact bytes and key until a confirmed or terminal result.
+        if (response.status === 409 && response.headers.has('Retry-After')) {
+          setError(t('settings.retrySameLanguage'));
+          return;
+        }
+        if ([400, 401, 403, 404, 409, 413, 415, 422].includes(response.status)) {
           intent.current = null;
           setPending(false);
         }
         setError(data?.error?.message ?? t('error.network'));
         return;
       }
-      const result = await readDashboardJson<{ data?: UiLocaleSnapshot }>(response);
-      if (!result.data || result.data.locale !== locale || (scope === 'user' && result.data.userLocale !== locale) || (scope === 'org' && result.data.orgLocale !== locale)) {
+      const { data: confirmed } = await readDashboardJson<{ data?: UiLocaleSnapshot }>(response);
+      const savedPreference = scope === 'user' ? confirmed?.userLocale : confirmed?.orgLocale;
+      if (!confirmed || savedPreference !== locale || !Object.hasOwn(LOCALE_LABELS, confirmed.locale)) {
         throw new Error('unconfirmed locale preference');
       }
-      setSnapshot(result.data);
+      setSnapshot(confirmed);
       intent.current = null;
       setPending(false);
-      setLocale(result.data.locale);
-      setMessage(t('settings.savedAs', { locale: LOCALE_LABELS[result.data.locale] }));
+      setLocale(confirmed.locale);
+      setMessage(t('settings.savedAs', { locale: LOCALE_LABELS[locale] }));
       router.refresh();
     } catch {
       setError(t('settings.retrySameLanguage'));
@@ -74,11 +88,11 @@ export default function UiLocaleControl({ initial }: { initial: UiLocaleSnapshot
     <form className="card stack" aria-label={t('settings.language')} onSubmit={event => { event.preventDefault(); void save(); }}>
       <h2>{t('settings.language')}</h2>
       <p className="subtle">{t('settings.language.description')}</p>
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy || pending}>
         {snapshot.canSetOrg && (
           <label>
             {t('settings.appliesTo')}
-            <select value={scope} onChange={event => { setScope(event.target.value as 'user' | 'org'); intent.current = null; }}>
+            <select value={scope} onChange={event => { if (!intent.current) setScope(event.target.value as 'user' | 'org'); }}>
               <option value="user">{t('settings.myAccount')}</option>
               <option value="org">{t('settings.workspaceDefault')}</option>
             </select>
@@ -86,12 +100,12 @@ export default function UiLocaleControl({ initial }: { initial: UiLocaleSnapshot
         )}
         <label>
           {t('settings.interfaceLanguage')}
-          <select value={locale} onChange={event => { setSelectedLocale(event.target.value as SupportedLocale); intent.current = null; }}>
+          <select value={locale} onChange={event => { if (!intent.current) setSelectedLocale(event.target.value as SupportedLocale); }}>
             {snapshot.supportedLocales.map(option => <option key={option} value={option}>{LOCALE_LABELS[option]}</option>)}
           </select>
         </label>
       </fieldset>
-      <p className="subtle">{t('settings.currentResolution', { locale: LOCALE_LABELS[snapshot.locale], source: snapshot.source })}</p>
+      <p className="subtle">{t('settings.currentResolution', { locale: LOCALE_LABELS[snapshot.locale], source: t(LOCALE_SOURCE_KEYS[snapshot.source]) })}</p>
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       <button type="submit" disabled={busy}>{busy ? t('settings.saving') : pending ? t('settings.retrySameLanguage') : t('settings.saveLanguage')}</button>

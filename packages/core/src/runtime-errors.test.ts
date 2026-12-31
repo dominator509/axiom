@@ -16,6 +16,21 @@ describe('runtime failure handling', () => {
     );
   });
 
+  it('redacts quoted credential fields without exposing values in messages or stacks', () => {
+    const payload = '{"password":"synthetic pass, with space","access_token":"synthetic-token"}';
+    const details = describeRuntimeError(new Error(payload));
+    expect(details.message).not.toContain('synthetic pass');
+    expect(details.message).not.toContain('synthetic-token');
+    expect(details.stack).not.toContain('synthetic pass');
+    expect(details.stack).not.toContain('synthetic-token');
+    expect(redactRuntimeText('password="synthetic quoted value"')).not.toContain('synthetic quoted value');
+    const escaped = JSON.stringify({ password: 'synthetic "quoted" value', status: 'safe-status' });
+    const sanitized = redactRuntimeText(escaped);
+    expect(sanitized).not.toContain('synthetic');
+    expect(sanitized).toContain('safe-status');
+    expect(redactRuntimeText("api_key='synthetic value'")).not.toContain('synthetic value');
+  });
+
   it('bounds and scrubs unknown runtime errors', () => {
     const details = describeRuntimeError(
       new Error(`authorization=top-secret\n${'frame '.repeat(1000)}`),
@@ -55,6 +70,38 @@ describe('runtime failure handling', () => {
       service: 'worker',
       error: { message: 'Error: Bearer [REDACTED]' },
     });
+  });
+
+  it('still exits when fatal log writing fails', () => {
+    const handlers = new Map<RuntimeFailureEvent, (reason: unknown) => void>();
+    const exits: number[] = [];
+    installRuntimeFailureHandlers({
+      service: 'synthetic-worker',
+      process: {
+        once(event, handler) { handlers.set(event, handler); },
+        exit(code): never { exits.push(code); throw new Error(`exit:${code}`); },
+      },
+      write: () => { throw new Error('synthetic log failure'); },
+    });
+
+    expect(() => handlers.get('unhandledRejection')?.(new Error('synthetic fatal'))).toThrow('exit:1');
+    expect(exits).toEqual([1]);
+  });
+
+  it('still exits when the fatal reason cannot be formatted', () => {
+    const handlers = new Map<RuntimeFailureEvent, (reason: unknown) => void>();
+    const exits: number[] = [];
+    installRuntimeFailureHandlers({
+      service: 'synthetic-worker',
+      process: {
+        once(event, handler) { handlers.set(event, handler); },
+        exit(code): never { exits.push(code); throw new Error(`exit:${code}`); },
+      },
+      write: () => { throw new Error('unexpected write'); },
+    });
+    const reason = { toString: () => { throw new Error('synthetic formatting failure'); } };
+    expect(() => handlers.get('uncaughtException')?.(reason)).toThrow('exit:1');
+    expect(exits).toEqual([1]);
   });
 
   it('uses a development fallback but rejects weak production relay secrets', () => {

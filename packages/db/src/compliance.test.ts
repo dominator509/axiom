@@ -65,6 +65,20 @@ describe('consent publication policy', () => {
   });
 
   it.each([
+    { label: 'invalid expiry timestamp', overrides: { expiresAt: 'not-a-timestamp' } },
+    { label: 'impossible end date', overrides: { validTo: '2026-11-31' } },
+    { label: 'unparseable end date', overrides: { validTo: 'not-a-date' } },
+    { label: 'impossible start date', overrides: { validFrom: '2026-02-30' } },
+  ])('does not treat $label as a current consent', ({ overrides }) => {
+    expect(isCurrentConsentRecord(record(overrides), new Date('2026-09-07T12:00:00Z'))).toBe(false);
+  });
+
+  it('retains valid open-ended consent', () => {
+    expect(isCurrentConsentRecord(record({ validTo: null, expiresAt: null }), new Date('2026-09-07T12:00:00Z'))).toBe(true);
+    expect(isCurrentConsentRecord(record({ validFrom: '2024-02-29', validTo: null, expiresAt: null }), new Date('2026-09-07T12:00:00Z'))).toBe(true);
+  });
+
+  it.each([
     { label: 'revoked', overrides: { revokedAt: '2026-09-02T00:00:00Z' } },
     { label: 'expired', overrides: { expiresAt: '2026-09-06T23:59:59Z' } },
     { label: 'not yet valid', overrides: { validFrom: '2026-09-08' } },

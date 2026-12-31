@@ -17,6 +17,18 @@ describe('classifyPersistedScrapeRunState', () => {
     })).toBe('partial');
   });
 
+  it('keeps fully observed competitor profiles complete, including zero counts', () => {
+    expect(classifyPersistedScrapeRunState('competitor', {
+      results: [{ followers: 0 }, { posts: 4 }],
+    })).toBe('completed');
+  });
+
+  it('marks mixed observed and unobserved competitor profiles as partial', () => {
+    expect(classifyPersistedScrapeRunState('competitor', {
+      results: [{ followers: 12 }, { followers: null, posts: null }],
+    })).toBe('partial');
+  });
+
   it('never persists an all-failed or malformed result as completed', () => {
     expect(classifyPersistedScrapeRunState('competitor', { results: [{ error: 'unavailable' }] })).toBe('failed');
     expect(classifyPersistedScrapeRunState('competitor', { results: [] })).toBe('failed');

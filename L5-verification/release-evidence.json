@@ -1123,14 +1123,14 @@
     {
       "id": "A1",
       "source": "L5-verification/L5.0-test-matrix.md",
-      "requirement": "| A1 | Link-in-bio optional/composable | runs with 0 providers; Native, Fanlynks, and Beacons.ai work individually and simultaneously; disabling one leaves the others working; Native always works; Linktree is excluded; Beacon CRM is not a link-in-bio provider |",
-      "requirementSha256": "06b41ede05f612efe985b22a67a39bdedbf8a4957a0fd1b88fbf58fd31606c0d",
+      "requirement": "| A1 | Link-in-bio optional/composable | runs with 0 providers; Native, Fanlynks, and Beacons.ai work individually and simultaneously; disabling one leaves the others working; Native always works; Linktree is excluded |",
+      "requirementSha256": "5d812d9047b9a6e915adb17eeaa5a0f6a909fd7d9c120bf304b6fdb4b88461af",
       "lane": 3,
       "status": "unverified",
       "nextStep": "Verify the supported external FanLynks and Beacons.ai lifecycle, link/analytics synchronization and independent disable/revoke on dedicated authorized accounts. Native and local provider-composition checks remain partial evidence only.",
       "evidence": [],
       "verification": {
-        "test": "runs with 0 providers; Native, Fanlynks, and Beacons.ai work individually and simultaneously; disabling one leaves the others working; Native always works; Linktree is excluded; Beacon CRM is not a link-in-bio provider",
+        "test": "runs with 0 providers; Native, Fanlynks, and Beacons.ai work individually and simultaneously; disabling one leaves the others working; Native always works; Linktree is excluded",
         "environment": "Owned isolated application and synthetic tenants for Native/composition checks; dedicated authorized FanLynks and Beacons.ai test accounts for supported external synchronization, remote readback, revoke and cleanup. No production/shared database or unapproved external writes.",
         "dependencies": [
           1,
@@ -1143,7 +1143,7 @@
           "Verified cleanup for created resources and immutable image digests when containers are used.",
           "Separate source-bound Native/composition and supported external lifecycle receipts, including remote link/analytics readback and independent disable/revoke; configuration-only checks do not satisfy external acceptance."
         ],
-        "completionCondition": "Satisfy this exact acceptance requirement: | A1 | Link-in-bio optional/composable | runs with 0 providers; Native, Fanlynks, and Beacons.ai work individually and simultaneously; disabling one leaves the others working; Native always works; Linktree is excluded; Beacon CRM is not a link-in-bio provider |; record a source-bound receipt with zero failed and zero skipped acceptance checks."
+        "completionCondition": "Satisfy this exact acceptance requirement: | A1 | Link-in-bio optional/composable | runs with 0 providers; Native, Fanlynks, and Beacons.ai work individually and simultaneously; disabling one leaves the others working; Native always works; Linktree is excluded |; record a source-bound receipt with zero failed and zero skipped acceptance checks."
       }
     },
     {
@@ -1352,43 +1352,16 @@
       }
     },
     {
-      "id": "A7",
-      "source": "L5-verification/L5.0-test-matrix.md",
-      "requirement": "| A7 | Beacon CRM account records connector | separately connect an authorized Beacon account; keep credentials encrypted and responses secret-free; discover that account's schema only using its logged-in documented API contract; synchronize only explicitly approved fields with dedicated-account readback, audit/idempotency, rate-limit handling, revoke, and cleanup; no guessed auth/endpoints/mappings, unapproved workflow-triggering writes, deletes, or Beacons.ai/link-in-bio behavior |",
-      "requirementSha256": "0b6759749324a59799bb9320a9f881f4b85cd64ca07076f8e4d123b3fd2b372c",
-      "lane": 4,
-      "status": "blocked",
-      "nextStep": "The public Beacon guide confirms API keys are created/revoked by account admins, exposes GET /v1/account/{account_id}/entity_types for account-schema discovery, documents 300 requests/minute (60 bulk), and confirms API actions can trigger workflows. For an eligible Standard, Premium, or Ultimate non-production account, obtain its login-protected authentication/record docs and an approved test-account field map; verify schema discovery and workflow effects, and keep record writes disabled until approved.",
-      "evidence": [],
-      "verification": {
-        "test": "Verify safe configured/verified/unavailable/failed states and secret-free responses; after account documentation is available, verify schema discovery, approved mapped record sync and remote readback, rate-limit handling, audit/idempotency, revoke, and cleanup. Negative controls must reject guessed endpoints, missing field maps, unauthorized access, and unapproved writes or deletes.",
-        "environment": "Dedicated authorized non-production Beacon account on an eligible plan, with credentials entered directly into the test application's encrypted secret store. CI uses synthetic schema fixtures only; no customer records or credential values.",
-        "dependencies": [
-          1,
-          2,
-          3
-        ],
-        "requiredEvidence": [
-          "Exact tested commit SHA, exact command, environment, scope, and limitations.",
-          "Hosted CI run and job URLs plus SHA-256 of the raw job log.",
-          "Full passed, failed, and skipped counts; no skipped acceptance cases; negative controls recorded as expected rejections.",
-          "Verified cleanup for created resources and immutable image digests when containers are used.",
-          "Redacted account-specific contract, permission, schema, readback, revocation, and cleanup evidence; never credential values."
-        ],
-        "completionCondition": "Satisfy this exact acceptance requirement: | A7 | Beacon CRM account records connector | separately connect an authorized Beacon account; keep credentials encrypted and responses secret-free; discover that account's schema only using its logged-in documented API contract; synchronize only explicitly approved fields with dedicated-account readback, audit/idempotency, rate-limit handling, revoke, and cleanup; no guessed auth/endpoints/mappings, unapproved workflow-triggering writes, deletes, or Beacons.ai/link-in-bio behavior |; record a source-bound receipt with zero failed and zero skipped acceptance checks."
-      }
-    },
-    {
       "id": "FEATURE-PRESERVATION",
       "source": "L5-verification/L5.0-test-matrix.md",
-      "requirement": "A checklist test asserts every v1 feature (F-01..F-88 in `L1.1`) resolves to a live route/worker/UI in v2. The owner extensions F-89 (localization), F-90 (FanThynks platform affiliate/referral control), F-91 (Patreon creator/community integration), and F-92 (Beacon CRM account records connector) have their own acceptance rows in the execution plan and must also resolve before the product is called feature-complete. No v1 capability may 404. This is the machine-checkable proof that \"no features were removed\" plus the new owner extensions.",
-      "requirementSha256": "655a200f15acc809c9864420d87fcf36f6b2e4386f43a3dd561622cd4cb0b27d",
+      "requirement": "A checklist test asserts every v1 feature (F-01..F-88 in `L1.1`) resolves to a live route/worker/UI in v2. The owner extensions F-89 (localization), F-90 (FanThynks platform affiliate/referral control), and F-91 (Patreon creator/community integration) have their own acceptance rows in the execution plan and must also resolve before the product is called feature-complete. No v1 capability may 404. This is the machine-checkable proof that \"no features were removed\" plus the new owner extensions.",
+      "requirementSha256": "37cf4134f89395e579fe40d1dff88e5557e7aab218acf3187363727b76cd63be",
       "lane": 8,
       "status": "unverified",
       "nextStep": "Repeat at the final release SHA; owner consent-record attestation and any real vault population remain separate HUMAN-SIGNOFF evidence.",
       "evidence": [],
       "verification": {
-        "test": "Resolve every F-01 through F-92 row to an observable UI/API/worker route and execute its acceptance journey.",
+        "test": "Resolve every F-01 through F-91 row to an observable UI/API/worker route and execute its acceptance journey.",
         "environment": "Isolated desktop/mobile browser and native-device acceptance with synthetic consent records; no customer records or live payouts. Owner attestation is collected separately.",
         "dependencies": [
           1,
@@ -1406,7 +1379,7 @@
           "Verified cleanup for created resources and immutable image digests when containers are used.",
           "Synthetic-record mobile/browser evidence and owner attestation tied to the final exact SHA."
         ],
-        "completionCondition": "Satisfy this exact acceptance requirement: A checklist test asserts every v1 feature (F-01..F-88 in `L1.1`) resolves to a live route/worker/UI in v2. The owner extensions F-89 (localization), F-90 (FanThynks platform affiliate/referral control), F-91 (Patreon creator/community integration), and F-92 (Beacon CRM account records connector) have their own acceptance rows in the execution plan and must also resolve before the product is called feature-complete. No v1 capability may 404. This is the machine-checkable proof that \"no features were removed\" plus the new owner extensions.; record a source-bound receipt with zero failed and zero skipped acceptance checks."
+        "completionCondition": "Satisfy this exact acceptance requirement: A checklist test asserts every v1 feature (F-01..F-88 in `L1.1`) resolves to a live route/worker/UI in v2. The owner extensions F-89 (localization), F-90 (FanThynks platform affiliate/referral control), and F-91 (Patreon creator/community integration) have their own acceptance rows in the execution plan and must also resolve before the product is called feature-complete. No v1 capability may 404. This is the machine-checkable proof that \"no features were removed\" plus the new owner extensions.; record a source-bound receipt with zero failed and zero skipped acceptance checks."
       }
     },
     {
@@ -1928,14 +1901,14 @@
     {
       "id": "FUNCTIONAL-3",
       "source": "L5-verification/L5.2-acceptance-and-security-audit.md",
-      "requirement": "- [ ] **Link-in-bio** works with zero providers and with Native, Fanlynks, and Beacons.ai independently or simultaneously; each enabled adapter synchronizes links, reports available normalized analytics without fabricating missing metrics, and revokes/disables cleanly. Linktree is excluded by owner decision; Beacon CRM is a separate records API.",
-      "requirementSha256": "7bf5937ab35cb129e30f803132a12c18e2c820b2692ff3b0f1cb00b5c3c6faf9",
+      "requirement": "- [ ] **Link-in-bio** works with zero providers and with Native, Fanlynks, and Beacons.ai independently or simultaneously; each enabled adapter synchronizes links, reports available normalized analytics without fabricating missing metrics, and revokes/disables cleanly. Linktree is excluded by owner decision.",
+      "requirementSha256": "71b0701bda427da11ff24a8988f0763092a783101b5611cce7e44cffc0572179",
       "lane": 3,
       "status": "blocked",
-      "nextStep": "Obtain official Beacons.ai creator-account API documentation and dedicated test-account access for link CRUD, analytics readback, primary selection, revocation, and teardown. Public docs do not establish these creator endpoints; keep the adapter unavailable until verified. Linktree remains excluded; Beacon CRM is a separate records connector.",
+      "nextStep": "Obtain official Beacons.ai creator-account API documentation and dedicated test-account access for link CRUD, analytics readback, primary selection, revocation, and teardown. Public docs do not establish these creator endpoints; keep the adapter unavailable until verified. Linktree remains excluded.",
       "evidence": [],
       "verification": {
-        "test": "Exercise zero providers and each supported link-in-bio provider (Native, Fanlynks, Beacons.ai) alone and together; verify synchronization, available analytics, primary selection, disable, and teardown. Linktree is excluded; Beacon CRM is not a link-in-bio provider.",
+        "test": "Exercise zero providers and each supported link-in-bio provider (Native, Fanlynks, Beacons.ai) alone and together; verify synchronization, available analytics, primary selection, disable, and teardown. Linktree is excluded.",
         "environment": "Owned isolated Docker, PostgreSQL, and model fixtures on a network-disabled runner; synthetic data only and no live provider credentials.",
         "dependencies": [
           1,
@@ -1947,7 +1920,7 @@
           "Full passed, failed, and skipped counts; no skipped acceptance cases; negative controls recorded as expected rejections.",
           "Verified cleanup for created resources and immutable image digests when containers are used."
         ],
-        "completionCondition": "Satisfy this exact acceptance requirement: **Link-in-bio** works with zero providers and with Native, Fanlynks, and Beacons.ai independently or simultaneously; each enabled adapter synchronizes links, reports available normalized analytics without fabricating missing metrics, and revokes/disables cleanly. Linktree is excluded by owner decision; Beacon CRM is a separate records API.; record a source-bound receipt with zero failed and zero skipped acceptance checks."
+        "completionCondition": "Satisfy this exact acceptance requirement: **Link-in-bio** works with zero providers and with Native, Fanlynks, and Beacons.ai independently or simultaneously; each enabled adapter synchronizes links, reports available normalized analytics without fabricating missing metrics, and revokes/disables cleanly. Linktree is excluded by owner decision.; record a source-bound receipt with zero failed and zero skipped acceptance checks."
       }
     },
     {
@@ -2251,33 +2224,6 @@
           "Redacted provider permission/readback evidence and verified revocation/cleanup; never credential values."
         ],
         "completionCondition": "Satisfy this exact acceptance requirement: **F-91 Patreon**: v2 OAuth/minimum scopes, campaign/member/tier/post sync, cursor/idempotency/reconciliation, signed webhook verification, truthful manual-assist/unsupported-publish UI, RLS and desktop/mobile/provider acceptance pass; no member mutation, DM, payout or unsupported analytics is implied.; record a source-bound receipt with zero failed and zero skipped acceptance checks."
-      }
-    },
-    {
-      "id": "FUNCTIONAL-12",
-      "source": "L5-verification/L5.2-acceptance-and-security-audit.md",
-      "requirement": "- [ ] **F-92 Beacon CRM account connector**: connect an authorized Beacon account with an encrypted server-side key; expose only safe connection state; use account-specific documentation for authentication and schema discovery; synchronize only explicitly approved field mappings with dedicated test-account readback, rate-limit handling, audit/idempotency, revocation and cleanup. No Beacons.ai/link-in-bio behavior, guessed endpoint or field mapping, credential disclosure, unapproved workflow-triggering writes, or record deletion is accepted.",
-      "requirementSha256": "cf97b32b14a944395d39f2c8fb0c7d7bbe3e3927f523733bb7b09ac159c80421",
-      "lane": 4,
-      "status": "blocked",
-      "nextStep": "For an eligible Standard, Premium, or Ultimate non-production account, obtain its login-protected authentication/record docs and an approved test-account field map; verify schema discovery and workflow effects, and keep record writes disabled until approved.",
-      "evidence": [],
-      "verification": {
-        "test": "Connect and verify a dedicated Beacon test account; test tenant authorization, encrypted credential handling, account schema discovery, approved field mapping, record sync and remote readback, rate limits and 429 handling, audit/idempotency, disconnect, and cleanup. Reject missing documentation/mappings, credential leakage, unauthorized roles, cross-tenant access, unapproved workflow-triggering mutations, and deletes.",
-        "environment": "Dedicated authorized non-production Beacon account on an eligible plan, with credentials entered directly into the test application's encrypted secret store. CI uses synthetic schema fixtures only; no customer records or credential values.",
-        "dependencies": [
-          1,
-          2,
-          3
-        ],
-        "requiredEvidence": [
-          "Exact tested commit SHA, exact command, environment, scope, and limitations.",
-          "Hosted CI run and job URLs plus SHA-256 of the raw job log.",
-          "Full passed, failed, and skipped counts; no skipped acceptance cases; negative controls recorded as expected rejections.",
-          "Verified cleanup for created resources and immutable image digests when containers are used.",
-          "Redacted account-specific contract, permission, schema, readback, revocation, and cleanup evidence; never credential values."
-        ],
-        "completionCondition": "Satisfy this exact acceptance requirement: - [ ] **F-92 Beacon CRM account connector**: connect an authorized Beacon account with an encrypted server-side key; expose only safe connection state; use account-specific documentation for authentication and schema discovery; synchronize only explicitly approved field mappings with dedicated test-account readback, rate-limit handling, audit/idempotency, revocation and cleanup. No Beacons.ai/link-in-bio behavior, guessed endpoint or field mapping, credential disclosure, unapproved workflow-triggering writes, or record deletion is accepted.; record a source-bound receipt with zero failed and zero skipped acceptance checks."
       }
     },
     {

@@ -189,3 +189,95 @@ describe('calendar month navigation', () => {
     expect(html).toContain('1 post in this month');
   });
 });
+
+function independentCalendarTransport(failing: 'performance' | 'guidelines' | 'none', groups: unknown[]) {
+  const fetch = vi.fn(async (request: string) => {
+    const url = new URL(request);
+    if (url.pathname.endsWith('/viral')) {
+      return failing === 'performance' ? Response.json({ error: 'unavailable' }, { status: 503 })
+        : Response.json({ data: { patterns: { groups, minimumSample: 3 } } });
+    }
+    if (url.pathname.endsWith('/playbook-guidelines')) {
+      return failing === 'guidelines' ? Response.json({ error: 'unavailable' }, { status: 503 })
+        : Response.json({ data: [{ id: 'saved-guideline', platform: 'x', cadencePerWeek: 3, optimalTimes: [], revision: 2 }] });
+    }
+    const outsideFixtureWeek = url.searchParams.get('from') === '2030-02-01T00:00:00.000Z';
+    return Response.json({ data: outsideFixtureWeek ? [] : [{ id: 'post-fixture', platform: 'x', state: 'pending', remoteId: null, scheduledFor: '2030-01-01T18:00:00Z' }] });
+  });
+  vi.stubGlobal('fetch', fetch);
+  return fetch;
+}
+
+const verifiedTimeRow = { platform: 'x', arm: 'short:question', context: 'learn-v1:scheduled-utc-3', sampleSize: 9, meanScore: 1.2 };
+
+describe('calendar independent read states', () => {
+  it('keeps available cadence advice and reports a performance outage distinctly from no evidence', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2030-01-01T12:00:00Z'));
+    const fetch = independentCalendarTransport('performance', []);
+    const html = await render({ month: '2030-02' });
+    expect(html).toContain('Under planned cadence by 2 posts');
+    expect(html).not.toContain('Cadence guidance is unavailable');
+    expect(html).toContain('Viral insights could not be loaded');
+    expect(html).not.toContain('No verified time window');
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps observed timing evidence when cadence guidelines cannot be fetched', async () => {
+    const fetch = independentCalendarTransport('guidelines', [verifiedTimeRow]);
+    const html = await render({ month: '2030-02' });
+    expect(html).toContain('Cadence guidance is unavailable');
+    expect(html).toContain('9 verified exemplars');
+    expect(html).not.toContain('Viral insights could not be loaded');
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('treats malformed optional evidence as unavailable without losing cadence', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2030-01-01T12:00:00Z'));
+    independentCalendarTransport('none', [null]);
+    const html = await render({ month: '2030-02' });
+    expect(html).toContain('Under planned cadence by 2 posts');
+    expect(html).toContain('Viral insights could not be loaded');
+    expect(html).not.toContain('No verified time window');
+  });
+
+  it('continues to distinguish a successful empty evidence result', async () => {
+    independentCalendarTransport('none', []);
+    const html = await render({ month: '2030-02' });
+    expect(html).toContain('No verified time window');
+    expect(html).not.toContain('Viral insights could not be loaded');
+  });
+});
+
+describe('calendar weekly date integrity', () => {
+  it.each(['2030-02-30', '2030-04-31', '0099-12-29', '1000-01-01', '9999-12-31'])('does not silently request another week for %s', async week => {
+    session.role = 'model';
+    vi.useFakeTimers(); vi.setSystemTime(new Date('2030-06-01T12:00:00Z'));
+    const fetch = transport(200, 0);
+    const html = await render({ view: 'week', week });
+    expect(html).toContain('Invalid week parameter. Showing the current UTC week.');
+    const requested = new URL(fetch.mock.calls[0][0]);
+    expect(requested.searchParams.get('from')).toBe('2030-05-27T00:00:00.000Z');
+    expect(requested.searchParams.get('to')).toBe('2030-06-02T23:59:59.999Z');
+  });
+
+  it('keeps a real leap day in its UTC Monday to Sunday week', async () => {
+    session.role = 'model';
+    const fetch = transport(200, 0);
+    const html = await render({ view: 'week', week: '2028-02-29' });
+    expect(html).not.toContain('Invalid week parameter');
+    const requested = new URL(fetch.mock.calls[0][0]);
+    expect(requested.searchParams.get('from')).toBe('2028-02-28T00:00:00.000Z');
+    expect(requested.searchParams.get('to')).toBe('2028-03-05T23:59:59.999Z');
+  });
+
+  it.each([
+    ['1000-01-06', 'Previous week', 'Next week'],
+    ['9999-12-20', 'Next week', 'Previous week'],
+  ])('does not link to an unsupported adjacent week from %s', async (week, missing, available) => {
+    session.role = 'model'; transport(200, 0);
+    const html = await render({ view: 'week', week });
+    expect(html).not.toContain('Invalid week parameter');
+    expect(html).not.toContain(missing);
+    expect(html).toContain(available);
+  });
+});

@@ -133,6 +133,18 @@ it('formats digest and crash dates and counts with the selected locale, not the 
   expect(html).toContain(expectedReportDate);
 });
 
+it.each(['en', 'es', 'ja', 'it', 'pt-BR', 'de'] as const)(
+  'renders unavailable incident and digest dates without crashing in %s', (locale) => {
+    const html = render({
+      uiLocale: snapshot(locale),
+      digests: [digest({ createdAt: 'not-a-timestamp' })],
+      crashReports: [report({ lastSeen: 'not-a-timestamp' })],
+    });
+    expect(html.split(catalog.t(locale, 'relay.card.dateUnavailable'))).toHaveLength(3);
+    expect(html).toContain(catalog.t(locale, 'mobile.weeklyDigests'));
+  },
+);
+
 it('keeps digest delivery states truthful from the API field', () => {
   const html = render({
     uiLocale: snapshot('en'),
@@ -182,6 +194,25 @@ it('does not describe failed panels as empty or healthy', () => {
   expect(html).not.toContain(catalog.t('en', 'mobile.noCrashes'));
   expect(html).not.toContain(catalog.t('en', 'mobile.digestEmpty'));
   expect(html).toContain(catalog.t('en', 'mobile.language'));
+});
+
+it.each([
+  ['en', 'Some dashboard information could not be loaded.'],
+  ['es', 'No se pudo cargar parte de la información del panel.'],
+  ['ja', 'ダッシュボードの一部の情報を読み込めませんでした。'],
+  ['it', 'Impossibile caricare alcune informazioni della dashboard.'],
+  ['pt-BR', 'Não foi possível carregar algumas informações do painel.'],
+  ['de', 'Einige Dashboard-Informationen konnten nicht geladen werden.'],
+] as const)('localizes a dashboard load failure in %s', (locale, message) => {
+  const html = render({ uiLocale: snapshot(locale), error: 'mobile.dashboardLoadFailed' });
+  expect(html).toContain(message);
+  expect(html).not.toContain('mobile.dashboardLoadFailed');
+});
+
+it('exposes errors and action confirmations as accessible announcements', () => {
+  const html = render({ error: 'Synthetic error', actionMessage: 'Synthetic confirmation' });
+  expect(html).toMatch(/role="alert"[^>]*>Synthetic error/);
+  expect(html).toMatch(/aria-live="polite"[^>]*>Synthetic confirmation/);
 });
 
 

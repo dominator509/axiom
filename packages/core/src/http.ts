@@ -26,9 +26,11 @@ export async function readBoundedResponseBytes(
   if (contentLength !== null) {
     const declaredLength = Number(contentLength);
     if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
+      void response.body?.cancel().catch(() => undefined);
       throw new Error(`${label} returned an invalid content length`);
     }
     if (declaredLength > maxBytes) {
+      void response.body?.cancel().catch(() => undefined);
       throw new Error(`${label} exceeds the maximum supported size of ${maxBytes} bytes`);
     }
   }

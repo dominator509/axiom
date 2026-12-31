@@ -11,7 +11,7 @@ import {
 
 import { signOut, type SessionUser } from '../api/auth';
 import { createIdempotencyKey } from '../api/client';
-import { loadDashboard } from '../api/dashboard';
+import { DASHBOARD_LOAD_ERROR, loadDashboard } from '../api/dashboard';
 import {
   generateDigest,
   patchViralSharing,
@@ -97,8 +97,13 @@ export function DashboardView({
   const locale = uiLocale?.locale ?? 'en';
   const t = useCallback((key: string, values?: Record<string, string | number>) => localeCatalog.t(locale, key, values), [locale, localeCatalog]);
   const dateTime = useCallback(
-    (value: string | number | Date) => formatDate(new Date(value), locale, UTC_DATE_TIME),
-    [locale],
+    (value: string | number | Date) => {
+      const date = new Date(value);
+      return Number.isNaN(date.valueOf())
+        ? t('relay.card.dateUnavailable')
+        : formatDate(date, locale, UTC_DATE_TIME);
+    },
+    [locale, t],
   );
   const count = useCallback((value: number) => formatNumber(value, locale), [locale]);
 
@@ -125,8 +130,8 @@ export function DashboardView({
         </Pressable>
       </View>
 
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {actionMessage ? <Text style={styles.actionMessage}>{actionMessage}</Text> : null}
+      {error ? <Text style={styles.error} accessibilityRole="alert">{error === DASHBOARD_LOAD_ERROR ? t(DASHBOARD_LOAD_ERROR) : error}</Text> : null}
+      {actionMessage ? <Text style={styles.actionMessage} accessibilityLiveRegion="polite">{actionMessage}</Text> : null}
 
       {/* Org settings */}
       {user.role === 'owner' ? <>
@@ -292,7 +297,7 @@ export default function DashboardScreen({ user, onSignOut, onLocaleChange, local
     }
     setState((prev) => ({
       ...prev, ...loaded,
-      uiLocale: !canAdoptLocale && (intentAtStart || localeIntent.current || localeIntent.confirmedSnapshot !== confirmedAtStart)
+      uiLocale: !canAdoptLocale && (loaded.uiLocale === null || intentAtStart || localeIntent.current || localeIntent.confirmedSnapshot !== confirmedAtStart)
         ? localeIntent.confirmedSnapshot ?? prev.uiLocale ?? loaded.uiLocale : loaded.uiLocale,
       loading: false,
     }));
@@ -312,10 +317,10 @@ export default function DashboardScreen({ user, onSignOut, onLocaleChange, local
         settings: updated,
         actionMessage: `${t('mobile.viralSharing')} ${updated.viralSharing ? t('mobile.on') : t('mobile.off')}`,
       }));
-    } catch (err) {
+    } catch {
       setState((prev) => ({
         ...prev,
-        error: err instanceof Error ? err.message : String(err),
+        error: t('mobile.viralUpdateUnconfirmed'),
       }));
     } finally {
       setState((prev) => ({ ...prev, togglingViral: false }));
@@ -332,26 +337,28 @@ export default function DashboardScreen({ user, onSignOut, onLocaleChange, local
       if (!finishLocaleIntent(localeIntent, intent, true, updated)) return;
       onLocaleChange?.(updated.locale);
       setState((prev) => ({ ...prev, uiLocale: updated, savingLocale: false, pendingLocale: null, actionMessage: localeCatalog.t(updated.locale, 'mobile.languageSaved', { locale: updated.locale }) }));
-    } catch (err) {
+    } catch {
       if (!finishLocaleIntent(localeIntent, intent, false)) return;
-      setState((prev) => ({ ...prev, savingLocale: false, pendingLocale: intent.locale, error: err instanceof Error ? err.message : String(err) }));
+      setState((prev) => ({ ...prev, savingLocale: false, pendingLocale: intent.locale, error: localeCatalog.t(prev.uiLocale?.locale ?? 'en', 'settings.localeSaveUnconfirmed') }));
     }
   }
 
   async function handleGenerateDigest() {
     if (state.generating) return;
     setState((prev) => ({ ...prev, generating: true, actionMessage: null, error: null }));
+    let accepted = false;
     try {
       const result = await generateDigest();
+      accepted = true;
       setState((prev) => ({
         ...prev,
         actionMessage: t('mobile.digestEnqueued', { jobId: result.jobId }),
       }));
       await loadAll();
-    } catch (err) {
+    } catch {
       setState((prev) => ({
         ...prev,
-        error: err instanceof Error ? err.message : String(err),
+        error: t(accepted ? 'mobile.digestRefreshFailed' : 'mobile.digestRequestUnconfirmed'),
       }));
     } finally {
       setState((prev) => ({ ...prev, generating: false }));

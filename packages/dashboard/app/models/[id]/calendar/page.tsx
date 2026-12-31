@@ -23,6 +23,15 @@ function scheduledForLabel(
   return `${dateTime(date)} (${t('calendar.utc')})`;
 }
 
+function parseCalendarWeek(value: unknown): ReturnType<typeof currentUtcWeek> | null {
+  if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
+  const bounds = currentUtcWeek(date);
+  // Calendar navigation uses the same four-digit year range as the month view.
+  return /^[1-9]\d{3}-/.test(bounds.from) && /^[1-9]\d{3}-/.test(bounds.to) ? bounds : null;
+}
+
 export default async function CalendarPage({ params, searchParams }: {
   params: Promise<{ id: string }>;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -46,24 +55,22 @@ export default async function CalendarPage({ params, searchParams }: {
     /^(?:[1-9]\d{3})-(?:0[1-9]|1[0-2])$/.test(requestedMonth);
   const view = requestedView === 'week' ? 'week' : 'month';
   const invalidView = requestedView !== undefined && requestedView !== 'month' && requestedView !== 'week';
-  const validWeek = typeof requestedWeek === 'string' &&
-    /^\d{4}-\d{2}-\d{2}$/.test(requestedWeek) && !Number.isNaN(new Date(`${requestedWeek}T00:00:00.000Z`).getTime());
+  const parsedWeek = parseCalendarWeek(requestedWeek);
   const invalidMonth = requestedMonth !== undefined && !validMonth;
-  const invalidWeek = requestedWeek !== undefined && !validWeek;
+  const invalidWeek = requestedWeek !== undefined && parsedWeek === null;
   const month = validMonth ? requestedMonth : currentMonth;
   const year = Number(month.slice(0, 4));
   const monthNumber = Number(month.slice(5, 7));
-  const selectedWeek = validWeek ? new Date(`${requestedWeek}T00:00:00.000Z`) : now;
-  const weekStartDate = new Date(Date.UTC(selectedWeek.getUTCFullYear(), selectedWeek.getUTCMonth(), selectedWeek.getUTCDate()));
-  weekStartDate.setUTCDate(weekStartDate.getUTCDate() - ((weekStartDate.getUTCDay() + 6) % 7));
-  const weekStart = weekStartDate.toISOString().slice(0, 10);
-  const weekEndDate = new Date(weekStartDate.getTime() + 7 * 86_400_000 - 1);
-  const from = view === 'week' ? weekStartDate.toISOString() : new Date(Date.UTC(year, monthNumber - 1, 1)).toISOString();
-  const to = view === 'week' ? weekEndDate.toISOString() : new Date(Date.UTC(year, monthNumber, 1) - 1).toISOString();
+  const week = currentUtcWeek(now);
+  const selectedWeek = parsedWeek ?? week;
+  const weekStart = selectedWeek.from.slice(0, 10);
+  const from = view === 'week' ? selectedWeek.from : new Date(Date.UTC(year, monthNumber - 1, 1)).toISOString();
+  const to = view === 'week' ? selectedWeek.to : new Date(Date.UTC(year, monthNumber, 1) - 1).toISOString();
   const previous = new Date(Date.UTC(year, monthNumber - 2, 1)).toISOString().slice(0, 7);
   const next = new Date(Date.UTC(year, monthNumber, 1)).toISOString().slice(0, 7);
-  const previousWeek = new Date(weekStartDate.getTime() - 7 * 86_400_000).toISOString().slice(0, 10);
-  const nextWeek = new Date(weekStartDate.getTime() + 7 * 86_400_000).toISOString().slice(0, 10);
+  const weekStartMs = Date.parse(selectedWeek.from);
+  const previousWeek = new Date(weekStartMs - 7 * 86_400_000).toISOString().slice(0, 10);
+  const nextWeek = new Date(weekStartMs + 7 * 86_400_000).toISOString().slice(0, 10);
   const calendarPath = `/models/${encodeURIComponent(id)}/calendar`;
   const monthHref = (value: string) => `${calendarPath}?${new URLSearchParams({ month: value })}`;
   const weekHref = (value: string) => `${calendarPath}?${new URLSearchParams({ view: 'week', week: value })}`;
@@ -76,23 +83,38 @@ export default async function CalendarPage({ params, searchParams }: {
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
   }
-  const week = currentUtcWeek(now);
   let guidelines: Awaited<ReturnType<typeof api.models.playbookGuidelines>>['data'] = [];
   let weekPosts: typeof posts = [];
   let viralPatterns: { groups: PerformancePattern[]; minimumSample: number } | undefined;
   let cadenceUnavailable = false;
-  if (showCadence) try {
-    const [saved, scheduled, viral] = await Promise.all([
-      api.models.playbookGuidelines(id), api.models.calendar(id, week.from, week.to), api.models.viral(id),
+  if (showCadence) {
+    const [cadence, evidence] = await Promise.allSettled([
+      Promise.all([api.models.playbookGuidelines(id), api.models.calendar(id, week.from, week.to)]),
+      api.models.viral(id),
     ]);
-    guidelines = saved.data;
-    weekPosts = scheduled.data;
-    const candidate = viral.data as { patterns?: { groups?: PerformancePattern[]; minimumSample?: number } };
-    const minimumSample = candidate.patterns?.minimumSample;
-    if (candidate.patterns && Array.isArray(candidate.patterns.groups) && typeof minimumSample === 'number' && Number.isSafeInteger(minimumSample) && minimumSample > 0) {
-      viralPatterns = { groups: candidate.patterns.groups, minimumSample };
+    if (cadence.status === 'fulfilled') {
+      const [saved, scheduled] = cadence.value;
+      if (Array.isArray(saved?.data) && Array.isArray(scheduled?.data)) {
+        guidelines = saved.data;
+        weekPosts = scheduled.data;
+      } else {
+        cadenceUnavailable = true;
+      }
+    } else {
+      cadenceUnavailable = true;
     }
-  } catch { cadenceUnavailable = true; }
+    if (evidence.status === 'fulfilled') {
+      const candidate = evidence.value?.data as { patterns?: { groups?: PerformancePattern[]; minimumSample?: number } } | null | undefined;
+      const patterns = candidate?.patterns;
+      const minimumSample = patterns?.minimumSample;
+      if (patterns && Array.isArray(patterns.groups) && typeof minimumSample === 'number'
+        && Number.isSafeInteger(minimumSample) && minimumSample > 0
+        && patterns.groups.every(group => group && typeof group.platform === 'string' && typeof group.context === 'string'
+          && Number.isSafeInteger(group.sampleSize) && group.sampleSize >= 0 && Number.isFinite(group.meanScore))) {
+        viralPatterns = { groups: patterns.groups, minimumSample };
+      }
+    }
+  }
 
   const viewLabel = t(view === 'month' ? 'calendar.month' : 'calendar.week');
   const stateLabels: Record<string, string> = {
@@ -117,9 +139,9 @@ export default async function CalendarPage({ params, searchParams }: {
           {year < 9999 || monthNumber < 12 ? <Link href={monthHref(next)}>{t('calendar.nextMonth')}</Link> : null}
           {month !== currentMonth && <Link href={calendarPath}>{t('calendar.currentMonth')}</Link>}
         </> : <>
-          <Link href={weekHref(previousWeek)}>{t('calendar.previousWeek')}</Link>
+          {parseCalendarWeek(previousWeek) && <Link href={weekHref(previousWeek)}>{t('calendar.previousWeek')}</Link>}
           <strong>{t('calendar.weekOf', { date: weekStart })}</strong>
-          <Link href={weekHref(nextWeek)}>{t('calendar.nextWeek')}</Link>
+          {parseCalendarWeek(nextWeek) && <Link href={weekHref(nextWeek)}>{t('calendar.nextWeek')}</Link>}
           <Link href={weekHref(now.toISOString().slice(0, 10))}>{t('calendar.currentWeek')}</Link>
         </>}
         <Link href={monthViewHref}>{t('calendar.monthView')}</Link>

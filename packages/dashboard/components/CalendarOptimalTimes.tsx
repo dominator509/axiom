@@ -54,9 +54,9 @@ export default function CalendarOptimalTimes({ modelId, patterns }: { modelId: s
   return <section className="card stack" aria-label={t('calendar.observedSuggestionsAria')}>
     <h3>{t('calendar.observedTimeSuggestions')}</h3>
     <p className="subtle">{t('calendar.advisoryWindows')}</p>
-    {suggestions.length === 0
-      ? <p>{t('calendar.noVerifiedWindow')}</p>
-      : <div className="grid">{suggestions.map(suggestion => <article className="card stack" key={`${suggestion.platform}:${suggestion.window}`}>
+    {patterns && suggestions.length === 0 && <p>{t('calendar.noVerifiedWindow')}</p>}
+    {!patterns && <p role="alert">{t('analytics.viralLoadFailed')}</p>}
+    {patterns && suggestions.length > 0 && <div className="grid">{suggestions.map(suggestion => <article className="card stack" key={`${suggestion.platform}:${suggestion.window}`}>
         <strong>{suggestion.platform} · {suggestion.window}</strong>
         <span>{t('calendar.verifiedExemplarsScore', { sampleSize: formatNumber(suggestion.sampleSize, locale), score: scoreFormatter.format(suggestion.meanScore) })}</span>
       </article>)}</div>}

@@ -13,6 +13,7 @@ import ConsentScreen from './src/screens/ConsentScreen';
 import BrandMark from './src/components/BrandMark';
 import { palette } from './src/theme';
 import { CATALOGS, LocaleCatalog, type SupportedLocale } from '@axiom/core';
+import { deviceUiLocale } from './src/device-ui-locale';
 
 type Tab = 'dashboard' | 'relay' | 'patreon' | 'consent';
 
@@ -38,7 +39,7 @@ function AppContent() {
   const [restoring, setRestoring] = useState(true);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [tab, setTab] = useState<Tab>('dashboard');
-  const [locale, setLocale] = useState<SupportedLocale>('en');
+  const [locale, setLocale] = useState<SupportedLocale>(deviceUiLocale);
   const [localeOwner, setLocaleOwner] = useState(() => createLocaleIntentOwner<SupportedLocale>());
 
   useEffect(() => {
@@ -48,7 +49,11 @@ function AppContent() {
         if (!mounted) return;
         setUser(session?.user ?? null);
         void getUiLocale().then((snapshot) => {
-          if (mounted && localeOwner.active !== false && !localeOwner.current && !localeOwner.confirmedSnapshot) setLocale(snapshot.locale);
+          if (mounted && localeOwner.active !== false && !localeOwner.current && !localeOwner.confirmedSnapshot) {
+            localeOwner.confirmedSnapshot = snapshot;
+            localeOwner.listeners?.forEach(listener => listener());
+            setLocale(snapshot.locale);
+          }
         }).catch(() => undefined);
       })
       .finally(() => {
@@ -63,9 +68,13 @@ function AppContent() {
     invalidateLocaleIntentOwner(localeOwner);
     const nextOwner = createLocaleIntentOwner<SupportedLocale>();
     setLocaleOwner(nextOwner);
-    setLocale('en');
+    setLocale(deviceUiLocale());
     void getUiLocale().then((snapshot) => {
-      if (nextOwner.active !== false && !nextOwner.current && !nextOwner.confirmedSnapshot) setLocale(snapshot.locale);
+      if (nextOwner.active !== false && !nextOwner.current && !nextOwner.confirmedSnapshot) {
+        nextOwner.confirmedSnapshot = snapshot;
+        nextOwner.listeners?.forEach(listener => listener());
+        setLocale(snapshot.locale);
+      }
     }).catch(() => undefined);
     setUser(nextUser);
     setTab('dashboard');
@@ -74,7 +83,7 @@ function AppContent() {
   function handleSignOut() {
     invalidateLocaleIntentOwner(localeOwner);
     setLocaleOwner(createLocaleIntentOwner<SupportedLocale>());
-    setLocale('en');
+    setLocale(deviceUiLocale());
     setUser(null);
     setTab('dashboard');
   }

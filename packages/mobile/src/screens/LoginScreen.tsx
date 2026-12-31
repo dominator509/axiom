@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -14,6 +14,7 @@ import { signIn, type SessionUser } from '../api/auth';
 import { getUiLocale } from '../api/endpoints';
 import { CATALOGS, LocaleCatalog, type SupportedLocale } from '@axiom/core';
 import { palette, surfaceShadow } from '../theme';
+import { deviceUiLocale } from '../device-ui-locale';
 
 interface LoginScreenProps {
   onAuthed: (user: SessionUser) => void;
@@ -32,10 +33,11 @@ export interface LoginViewProps {
 }
 
 export default function LoginScreen({ onAuthed }: LoginScreenProps) {
-  const [locale, setLocale] = useState<SupportedLocale>('en');
+  const [locale, setLocale] = useState<SupportedLocale>(deviceUiLocale);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const submitInFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -43,7 +45,8 @@ export default function LoginScreen({ onAuthed }: LoginScreenProps) {
   }, []);
 
   async function handleSubmit() {
-    if (busy) return;
+    if (busy || submitInFlight.current) return;
+    submitInFlight.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -52,6 +55,7 @@ export default function LoginScreen({ onAuthed }: LoginScreenProps) {
     } catch {
       setError(new LocaleCatalog(CATALOGS).t(locale, 'auth.signInFailed'));
     } finally {
+      submitInFlight.current = false;
       setBusy(false);
     }
   }
@@ -139,7 +143,7 @@ export function LoginView({
           }}
         />
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         <Pressable
           style={({ pressed }) => [
             styles.button,
@@ -149,6 +153,8 @@ export function LoginView({
           onPress={onSubmit}
           disabled={!canSubmit}
           accessibilityRole="button"
+          accessibilityState={{ disabled: !canSubmit, busy }}
+          aria-busy={busy}
           accessibilityLabel={t('auth.signIn')}
         >
           {busy ? (

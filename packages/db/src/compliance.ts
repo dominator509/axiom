@@ -99,7 +99,10 @@ function instant(value: Date | string | null): number | null {
 
 function calendarDate(value: Date | string | null): string | null {
   if (value === null) return null;
-  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null;
+  }
   const parsed = instant(value);
   return parsed === null ? null : new Date(parsed).toISOString().slice(0, 10);
 }
@@ -121,12 +124,12 @@ export function isCurrentConsentRecord(record: ConsentPolicyRow, now = new Date(
   const today = now.toISOString().slice(0, 10);
   const validFrom = calendarDate(record.validFrom);
   const validTo = calendarDate(record.validTo);
-  if (validFrom === null || validFrom > today || (validTo !== null && validTo < today)) {
+  if (validFrom === null || validFrom > today || (record.validTo !== null && validTo === null) || (validTo !== null && validTo < today)) {
     return false;
   }
 
   const expiresAt = instant(record.expiresAt);
-  return expiresAt === null || expiresAt >= nowMs;
+  return record.expiresAt === null || (expiresAt !== null && expiresAt >= nowMs);
 }
 
 /** Evaluate the complete publish precondition for one model/platform target. */

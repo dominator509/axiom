@@ -45,6 +45,19 @@ it('mounts the default login screen with localized authentication copy', () => {
   expect(html).toContain(catalog.t('en', 'auth.signIn'));
 });
 
+it('uses the device language on the signed-out login screen', () => {
+  const formatter = vi.spyOn(Intl, 'DateTimeFormat').mockReturnValue({
+    resolvedOptions: () => ({ locale: 'ja-JP' }),
+  } as unknown as Intl.DateTimeFormat);
+  try {
+    const html = renderToStaticMarkup(<LoginScreen onAuthed={noop} />);
+    expect(html).toContain(catalog.t('ja', 'auth.welcomeBack'));
+    expect(html).not.toContain(catalog.t('en', 'auth.welcomeBack'));
+  } finally {
+    formatter.mockRestore();
+  }
+});
+
 it('renders the complete login surface in the selected Spanish locale', () => {
   const html = renderView('es');
   expect(html).toContain(catalog.t('es', 'auth.privateCreatorOs'));
@@ -68,3 +81,13 @@ it('surfaces localized failure and busy states without hiding the form boundary'
   const busyHtml = renderView('it', { busy: true, canSubmit: false });
   expect(busyHtml).toContain('role="progressbar"');
 });
+
+it.each(['en', 'es', 'ja', 'it', 'pt-BR', 'de'] as const)(
+  'exposes sign-in failure and busy state to assistive technology in %s', (locale) => {
+    const error = catalog.t(locale, 'auth.signInFailed');
+    expect(renderView(locale, { error })).toMatch(/role="alert"[^>]*>/);
+    const busyHtml = renderView(locale, { busy: true, canSubmit: false });
+    expect(busyHtml).toContain('aria-busy="true"');
+    expect(busyHtml).toContain('disabled=""');
+  },
+);

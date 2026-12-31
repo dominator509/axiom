@@ -16,7 +16,7 @@ function fixture(patch, ref = { current: null }) {
   const updates = [];
   const setState = update => Object.assign(state, update(state));
   const fn = new Function('localeIntent','beginLocaleIntent','finishLocaleIntent','createIdempotencyKey','setState','patchUiLocale','onLocaleChange','localeCatalog', handlerSource + '; return handleSaveLocale;')(
-    ref, beginLocaleIntent, finishLocaleIntent, () => 'key-' + ++keys, setState, patch, locale => updates.push(locale), {t: () => 'saved'},
+    ref, beginLocaleIntent, finishLocaleIntent, () => 'key-' + ++keys, setState, patch, locale => updates.push(locale), {t: (locale, key) => `${locale}:${key}`},
   );
   return { state, ref, updates, save: fn };
 }
@@ -29,7 +29,7 @@ test('lost response locks other choices and retry confirms the same intent', asy
     return { locale, userLocale: locale };
   });
   await app.save('es');
-  assert.equal(app.state.pendingLocale, 'es'); assert.match(app.state.error, /response lost/);
+  assert.equal(app.state.pendingLocale, 'es'); assert.equal(app.state.error, 'en:settings.localeSaveUnconfirmed');
   assert.equal(localeChoiceDisabled(false, app.state.pendingLocale, 'ja'), true);
   assert.equal(localeChoiceDisabled(false, app.state.pendingLocale, 'es'), false);
   await app.save('ja'); assert.equal(calls.length, 1);
@@ -52,12 +52,22 @@ test('in-flight duplicate and changed selections cannot create competing request
 test('an unconfirmed response remains locked and stale completions are ignored', async () => {
   const app = fixture(async () => ({ locale: 'ja', userLocale: 'ja' }));
   await app.save('es'); assert.equal(app.state.pendingLocale, 'es');
-  assert.match(app.state.error, /unconfirmed/);
+  assert.equal(app.state.error, 'en:settings.localeSaveUnconfirmed');
   const ref = { current: null }, stale = beginLocaleIntent(ref, 'es', () => 'old');
   ref.current = null;
   const current = beginLocaleIntent(ref, 'ja', () => 'new');
   assert.equal(finishLocaleIntent(ref, stale, true), false); assert.equal(ref.current, current);
   assert.equal(finishLocaleIntent(ref, current, true), true); assert.equal(ref.current, null);
+});
+
+test('save failures use the confirmed interface locale and never expose technical details', async () => {
+  for (const error of [new Error('private diagnostic'), 'private diagnostic', null]) {
+    const app = fixture(async () => { throw error; });
+    app.state.uiLocale = { locale: 'ja', userLocale: 'ja' };
+    await app.save('es');
+    assert.equal(app.state.error, 'ja:settings.localeSaveUnconfirmed');
+    assert.equal(app.state.pendingLocale, 'es');
+  }
 });
 
 test('shared owner preserves unresolved intent across unmount and remount', async () => {
@@ -186,9 +196,94 @@ test('startup locale applies when no save or session change supersedes it', asyn
   const effect = stripTypeScriptTypes(appSource.slice(start, end) + '  }, []);', {mode:'strip'});
   const owner = createLocaleIntentOwner();
   let current = 'en';
+  let observed = null;
+  subscribeLocaleIntent(owner, () => { observed = owner.confirmedSnapshot ?? null; });
   const read = Promise.resolve({locale:'ja'});
   new Function('useEffect','getUiLocale','restoreSession','setLocale','setUser','setRestoring','localeOwner',effect)(fn => fn(), () => read, async () => null, value => { current = value; }, () => {}, () => {}, owner);
   await read; await Promise.resolve();
+  assert.equal(current, 'ja');
+  assert.equal(owner.confirmedSnapshot?.locale, 'ja');
+  assert.equal(observed?.locale, 'ja');
+});
+
+test('sign-in locale seeds the new session owner and notifies the dashboard', async () => {
+  const appSource = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8');
+  const start = appSource.indexOf('  function handleAuthed(');
+  const end = appSource.indexOf('  function handleSignOut()', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(appSource.slice(start, end), { mode: 'strip' });
+  const oldOwner = createLocaleIntentOwner();
+  let nextOwner, observed = null, current = 'en';
+  const read = Promise.resolve({ locale: 'ja' });
+  const handleAuthed = new Function('localeOwner','invalidateLocaleIntentOwner','createLocaleIntentOwner','setLocaleOwner','setLocale','getUiLocale','setUser','setTab','deviceUiLocale', code + '; return handleAuthed;')(
+    oldOwner, invalidateLocaleIntentOwner, createLocaleIntentOwner,
+    owner => { nextOwner = owner; subscribeLocaleIntent(owner, () => { observed = owner.confirmedSnapshot ?? null; }); },
+    locale => { current = locale; }, () => read, () => {}, () => {}, () => 'en',
+  );
+  handleAuthed({ id: 'synthetic' });
+  await read; await Promise.resolve();
+  assert.equal(oldOwner.active, false);
+  assert.equal(current, 'ja');
+  assert.equal(nextOwner.confirmedSnapshot?.locale, 'ja');
+  assert.equal(observed?.locale, 'ja');
+});
+
+test('a late sign-in locale cannot seed an invalidated session owner', async () => {
+  const appSource = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8');
+  const start = appSource.indexOf('  function handleAuthed(');
+  const end = appSource.indexOf('  function handleSignOut()', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(appSource.slice(start, end), { mode: 'strip' });
+  const oldOwner = createLocaleIntentOwner();
+  let nextOwner, resolve, current = 'en';
+  const read = new Promise(r => { resolve = r; });
+  const handleAuthed = new Function('localeOwner','invalidateLocaleIntentOwner','createLocaleIntentOwner','setLocaleOwner','setLocale','getUiLocale','setUser','setTab','deviceUiLocale', code + '; return handleAuthed;')(
+    oldOwner, invalidateLocaleIntentOwner, createLocaleIntentOwner,
+    owner => { nextOwner = owner; }, locale => { current = locale; }, () => read, () => {}, () => {}, () => 'en',
+  );
+  handleAuthed({ id: 'synthetic' });
+  invalidateLocaleIntentOwner(nextOwner);
+  current = 'es';
+  resolve({ locale: 'ja' });
+  await read; await Promise.resolve();
+  assert.equal(current, 'es');
+  assert.equal(nextOwner.confirmedSnapshot, null);
+});
+
+test('sign-in uses the device fallback until the authenticated locale arrives', async () => {
+  const appSource = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8');
+  const start = appSource.indexOf('  function handleAuthed(');
+  const end = appSource.indexOf('  function handleSignOut()', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(appSource.slice(start, end), { mode: 'strip' });
+  let resolve, current = 'en';
+  const read = new Promise(r => { resolve = r; });
+  const handleAuthed = new Function('localeOwner','invalidateLocaleIntentOwner','createLocaleIntentOwner','setLocaleOwner','setLocale','getUiLocale','setUser','setTab','deviceUiLocale', code + '; return handleAuthed;')(
+    createLocaleIntentOwner(), invalidateLocaleIntentOwner, createLocaleIntentOwner,
+    () => {}, locale => { current = locale; }, () => read, () => {}, () => {}, () => 'ja',
+  );
+  handleAuthed({ id: 'synthetic' });
+  assert.equal(current, 'ja');
+  resolve({ locale: 'es' });
+  await read; await Promise.resolve();
+  assert.equal(current, 'es');
+});
+
+test('sign-out discards the session locale and restores the device fallback', () => {
+  const appSource = readFileSync(new URL('../../App.tsx', import.meta.url), 'utf8');
+  const start = appSource.indexOf('  function handleSignOut()');
+  const end = appSource.indexOf('  if (restoring)', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(appSource.slice(start, end), { mode: 'strip' });
+  const owner = createLocaleIntentOwner();
+  let current = 'es', user = { id: 'synthetic' };
+  const handleSignOut = new Function('localeOwner','invalidateLocaleIntentOwner','createLocaleIntentOwner','setLocaleOwner','setLocale','setUser','setTab','deviceUiLocale', code + '; return handleSignOut;')(
+    owner, invalidateLocaleIntentOwner, createLocaleIntentOwner, () => {}, locale => { current = locale; },
+    value => { user = value; }, () => {}, () => 'ja',
+  );
+  handleSignOut();
+  assert.equal(owner.active, false);
+  assert.equal(user, null);
   assert.equal(current, 'ja');
 });
 
@@ -262,4 +357,78 @@ test('dashboard accepts a fresh locale when no save is pending', async () => {
   assert.equal(state.uiLocale.locale, 'ja');
   assert.equal(shell, 'ja');
   assert.equal(owner.confirmedSnapshot.locale, 'ja');
+});
+
+test('a failed locale reload retains the last confirmed selection', async () => {
+  const start = source.indexOf('  const loadAll = useCallback(async () => {');
+  const end = source.indexOf('  }, [user.role, localeIntent, onLocaleChange]);', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(source.slice(start, end) + '  }, [user.role, localeIntent, onLocaleChange]);', { mode: 'strip' });
+  const owner = createLocaleIntentOwner();
+  const confirmed = { locale: 'ja', userLocale: 'ja' };
+  owner.confirmedSnapshot = confirmed;
+  let state = { uiLocale: confirmed, loading: false, error: null }, changes = 0;
+  const load = new Function('useCallback','localeIntent','setState','loadDashboard','user','dashboardLoadGeneration','onLocaleChange', code + '; return loadAll;')(
+    fn => fn, owner, fn => { state = fn(state); }, async () => ({ uiLocale: null, error: 'synthetic failure' }), { role: 'owner' }, { current: 0 }, () => { changes += 1; },
+  );
+  await load();
+  assert.equal(state.uiLocale, confirmed);
+  assert.equal(state.error, 'synthetic failure');
+  assert.equal(owner.confirmedSnapshot, confirmed);
+  assert.equal(changes, 0);
+});
+
+test('an unconfirmed digest request does not reveal internal error details', async () => {
+  const start = source.indexOf('  async function handleGenerateDigest()');
+  const end = source.indexOf('  async function handleSignOut()', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(source.slice(start, end), { mode: 'strip' });
+  const state = { generating: false, error: null, actionMessage: null };
+  let reloads = 0;
+  const handler = new Function('state', 'setState', 'generateDigest', 'loadAll', 't', code + '; return handleGenerateDigest;')(
+    state, update => Object.assign(state, update(state)),
+    async () => { throw new Error('synthetic internal detail'); },
+    async () => { reloads += 1; }, key => `localized:${key}`,
+  );
+  await handler();
+  assert.equal(state.error, 'localized:mobile.digestRequestUnconfirmed');
+  assert.equal(state.actionMessage, null);
+  assert.equal(state.generating, false);
+  assert.equal(reloads, 0);
+});
+
+test('a confirmed digest request retains its acknowledgement and refreshes the dashboard', async () => {
+  const start = source.indexOf('  async function handleGenerateDigest()');
+  const end = source.indexOf('  async function handleSignOut()', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(source.slice(start, end), { mode: 'strip' });
+  const state = { generating: false, error: null, actionMessage: null };
+  let reloads = 0;
+  const handler = new Function('state', 'setState', 'generateDigest', 'loadAll', 't', code + '; return handleGenerateDigest;')(
+    state, update => Object.assign(state, update(state)),
+    async () => ({ jobId: 'synthetic-job' }), async () => { reloads += 1; },
+    (key, values) => `${key}:${values.jobId}`,
+  );
+  await handler();
+  assert.equal(state.error, null);
+  assert.equal(state.actionMessage, 'mobile.digestEnqueued:synthetic-job');
+  assert.equal(state.generating, false);
+  assert.equal(reloads, 1);
+});
+
+test('a failed refresh does not make an accepted digest request unconfirmed', async () => {
+  const start = source.indexOf('  async function handleGenerateDigest()');
+  const end = source.indexOf('  async function handleSignOut()', start);
+  assert.ok(start >= 0 && end > start);
+  const code = stripTypeScriptTypes(source.slice(start, end), { mode: 'strip' });
+  const state = { generating: false, error: null, actionMessage: null };
+  const handler = new Function('state', 'setState', 'generateDigest', 'loadAll', 't', code + '; return handleGenerateDigest;')(
+    state, update => Object.assign(state, update(state)),
+    async () => ({ jobId: 'synthetic-job' }), async () => { throw new Error('synthetic refresh detail'); },
+    (key, values) => values ? `${key}:${values.jobId}` : key,
+  );
+  await handler();
+  assert.equal(state.error, 'mobile.digestRefreshFailed');
+  assert.equal(state.actionMessage, 'mobile.digestEnqueued:synthetic-job');
+  assert.equal(state.generating, false);
 });

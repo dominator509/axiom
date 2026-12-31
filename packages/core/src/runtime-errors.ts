@@ -33,6 +33,10 @@ export interface InstallRuntimeFailureHandlersOptions {
 /** Keep credentials out of process-level logs. */
 export function redactRuntimeText(value: string): string {
   return value
+    .replace(
+      /((?:authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|password)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')/gi,
+      '$1[REDACTED]',
+    )
     .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]')
     .replace(
       /((?:authorization|access[_-]?token|refresh[_-]?token|api[_-]?key|secret|password)\s*[:=]\s*)[^\s,;]+/gi,
@@ -62,14 +66,17 @@ export function installRuntimeFailureHandlers(options: InstallRuntimeFailureHand
   const handle = (event: RuntimeFailureEvent, reason: unknown): void => {
     if (exiting) return;
     exiting = true;
-    options.write({
-      timestamp: new Date().toISOString(),
-      level: 'fatal',
-      event,
-      service: options.service,
-      error: describeRuntimeError(reason),
-    });
-    options.process.exit(1);
+    try {
+      options.write({
+        timestamp: new Date().toISOString(),
+        level: 'fatal',
+        event,
+        service: options.service,
+        error: describeRuntimeError(reason),
+      });
+    } finally {
+      options.process.exit(1);
+    }
   };
 
   options.process.once('uncaughtException', (reason) => handle('uncaughtException', reason));

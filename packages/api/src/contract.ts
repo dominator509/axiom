@@ -671,10 +671,9 @@ export function decodeCursor(
 ): { value: string; id: string } | null {
   if (!cursor) return null;
   try {
-    const [value, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as [
-      unknown,
-      unknown,
-    ];
+    const decoded: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (!Array.isArray(decoded) || decoded.length !== 2) return null;
+    const [value, id] = decoded;
     if (typeof value !== 'string' || typeof id !== 'string') return null;
     return { value, id };
   } catch {

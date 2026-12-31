@@ -25,7 +25,8 @@ export interface AuthSession {
 /** Parse a Better Auth user object, throwing when the shape is unusable. */
 export function parseSessionUser(value: unknown): SessionUser {
   const record = (value ?? {}) as Record<string, unknown>;
-  if (typeof record['id'] !== 'string' || typeof record['email'] !== 'string') {
+  if (typeof record['id'] !== 'string' || !record['id'].trim()
+    || typeof record['email'] !== 'string' || !record['email'].trim()) {
     throw new Error('sign-in response missing user.id or user.email');
   }
   return {
@@ -37,24 +38,25 @@ export function parseSessionUser(value: unknown): SessionUser {
   };
 }
 
-/**
- * POST /api/auth/sign-in/email {email, password}. Better Auth replies with
- * {token, user} and a Set-Cookie header; apiFetch stores the cookie so the
- * session is sent on all subsequent requests.
- */
-export async function signIn(email: string, password: string): Promise<SignInResult> {
-  const body = await apiFetch<unknown>('/api/auth/sign-in/email', {
-    method: 'POST',
-    body: { email, password },
-  });
+function parseSignInResult(body: unknown): SignInResult {
   const record = (body ?? {}) as Record<string, unknown>;
-  if (typeof record['token'] !== 'string') {
+  if (typeof record['token'] !== 'string' || !record['token'].trim()) {
     throw new Error('sign-in response missing token');
   }
   return {
     token: record['token'],
     user: parseSessionUser(record['user']),
   };
+}
+
+/** Validate the sign-in response before accepting its session cookie. */
+export async function signIn(email: string, password: string): Promise<SignInResult> {
+  const body = await apiFetch<unknown>('/api/auth/sign-in/email', {
+    method: 'POST',
+    body: { email, password },
+    validateBeforeCookieCapture: value => { parseSignInResult(value); },
+  });
+  return parseSignInResult(body);
 }
 
 /** POST /api/auth/sign-out — clears the server session and local cookie. */
@@ -78,12 +80,20 @@ export async function getSession(): Promise<AuthSession | null> {
 
 /** Restore the persisted cookie, then ask the server whether it is still valid. */
 export async function restoreSession(): Promise<AuthSession | null> {
+  let restoredCookie = getStoredCookie();
   try {
     await restoreStoredCookie();
-    return await getSession();
+    restoredCookie = getStoredCookie();
+    const session = await getSession();
+    // A successful null response is also an expired session. Do not clear a
+    // newer cookie that replaced the one whose session was just checked.
+    if (!session && restoredCookie !== null && getStoredCookie() === restoredCookie) {
+      await clearPersistedCookie();
+    }
+    return session;
   } catch {
     try {
-      await clearPersistedCookie();
+      if (getStoredCookie() === restoredCookie) await clearPersistedCookie();
     } catch {
       // A storage failure must still fail closed to the login screen.
     }

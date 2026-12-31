@@ -149,7 +149,7 @@ export function projectScrapeResult(kind: ScrapeResultKind, value: unknown): Scr
   let state: ScrapeResultView['state'];
   if (observedProfiles === 0 && failedProfiles === projections.length) state = 'failed';
   else if (observedProfiles === 0) state = 'empty';
-  else if (failedProfiles > 0 || truncated) state = 'partial';
+  else if (failedProfiles > 0 || observedProfiles < projections.length || truncated) state = 'partial';
   else state = 'completed';
 
   return { kind, state, profiles, observedProfiles, failedProfiles, totalItems, missingCount: missingCount(raw) };
@@ -279,12 +279,20 @@ export function projectScrapeRun(row: ScrapeRunRowLike): PublicScrapeRun {
   const state: PublicScrapeRunState = row.state === 'queued' || row.state === 'running' || row.state === 'completed' || row.state === 'partial'
     ? row.state
     : 'failed';
+  const projected = row.result === null || row.result === undefined ? null : projectScrapeResult(row.kind, row.result);
+  // Public profile text can be observable without satisfying the worker's count
+  // evidence. Never promote a durable partial/failed run to a completed result.
+  const result = projected && state === 'partial' && projected.state === 'completed'
+    ? { ...projected, state: 'partial' as const }
+    : projected && state === 'failed' && (projected.state === 'completed' || projected.state === 'partial')
+      ? { ...projected, state: 'failed' as const }
+      : projected;
   return {
     id: row.id,
     modelId: row.modelId,
     kind: row.kind,
     state,
-    result: row.result === null || row.result === undefined ? null : projectScrapeResult(row.kind, row.result),
+    result,
     error: state === 'failed' || (row.error !== undefined && row.error !== null) ? 'unavailable' : null,
     createdAt: iso(row.createdAt) ?? '',
     completedAt: iso(row.completedAt),

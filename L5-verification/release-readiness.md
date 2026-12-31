@@ -1,5 +1,9 @@
 # Release readiness: evidence register and execution order
 
+## 2026-12-24 release scope update
+
+Beacon CRM is out of scope by owner decision. F-92, A7, and FUNCTIONAL-12 are retired, not accepted. The active register now has 52 criteria: 28 accepted and 24 open (23 unverified, 1 blocked). No other status or hosted receipt changed. This is not release approval. Beacons.ai link-in-bio is unaffected. Counts in the dated checkpoints below describe their own snapshots.
+
 ## 2026-12-08 reconciliation checkpoint
 
 Main at `8919b7c8f979a7413eafeb459539523c0e839d85` includes three reviewed, limited evidence slices:
@@ -284,16 +288,6 @@ This is partial evidence, not closure of `NONFUNCTIONAL-6`: the drill did not us
   supported hardware. Patreon remains a read-only community contract. Synthetic
   endpoints do not count as provider acceptance; use existing credits and free
   quotas only, and leave a provider open if access or quota is unavailable.
-- **Beacon CRM records API (A7 and FUNCTIONAL-12):** the current
-  [Beacon API guide](https://guide.beaconcrm.org/en/articles/5720215-beacon-s-api)
-  says API access requires a Standard, Premium, or Ultimate plan; only active
-  account admins create or revoke keys; and detailed developer docs are
-  generated from the account database and require login. It documents
-  `GET /v1/account/{account_id}/entity_types`, 300 requests/minute (60 for bulk),
-  and confirms API actions can trigger workflows. The blocker is the eligible
-  test account's login-protected auth/record contract and approved field map.
-  Keep record writes disabled until workflow effects are reviewed; never infer
-  an auth header or mappings from the public overview.
 - **Beacons.ai creator link management (FUNCTIONAL-3):** the current source
   keeps this adapter unavailable. Creator help describes adding links through
   the page editor ([Links Block help](https://help.beacons.ai/en/articles/4696577)).
@@ -303,7 +297,7 @@ This is partial evidence, not closure of `NONFUNCTIONAL-6`: the drill did not us
   CRUD, analytics, primary selection or revocation; that is an evidence-based
   limitation, not proof that no private API exists. Unblock with official
   creator API documentation and a dedicated test account. Linktree remains
-  excluded by the owner's decision; Beacon CRM is a separate records connector.
+  excluded by the owner's decision.
 - **Owned deployment, Cloudflare R2 and key recovery (FUNCTIONAL-1,
   NONFUNCTIONAL-6, SECURITY-8):** isolated Docker deployment/fault tests are
   authorized and should reuse the existing image, egress, kill-switch and
@@ -705,7 +699,7 @@ the owner's standing authorization. Recheck main CI after each merge.
    controls.
 8. Product/sign-off: verify the canonical v1 range F-01..F-88 and the separate
    owner extensions F-89 (localization), F-90 (platform affiliate/referral),
-   F-91 (Patreon), and F-92 (Beacon CRM), as specified by L5.0 and L5.2.
+   and F-91 (Patreon), as specified by L5.0 and L5.2.
    Complete six-locale, desktop and native-mobile journeys, synthetic
    consent-vault controls, owner records attestation and release-specific sign-off.
    A local Android operator rehearsal selected and persisted all six locales

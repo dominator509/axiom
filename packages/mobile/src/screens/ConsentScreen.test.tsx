@@ -41,7 +41,7 @@ const consentT = (locale: ConsentViewProps['locale'], key: keyof typeof CONSENT_
 const baseProps: ConsentViewProps = {
   locale: 'en', canManage: true, models: [model], selectedModelId: model.id, records: [record], statuses: [blocked],
   modelsLoading: false, dataLoading: false, error: false, draft, hasSelectedDocument: true, uploadPending: false,
-  uploading: false, uploadError: null, uploadMessage: null, onSelectModel: noop, onRetry: noop,
+  uploading: false, picking: false, uploadError: null, uploadMessage: null, onSelectModel: noop, onRetry: noop,
   onDraftChange: noop, onPickDocument: noop, onUpload: noop,
 };
 
@@ -66,6 +66,13 @@ it('exposes document upload only to consent managers and localizes the DNG form'
   expect(html).toContain(catalog.t('de', 'mobile.consent.privacyNote'));
   const readOnly = renderView({ canManage: false });
   expect(readOnly).not.toContain(consentT('en', 'consent.addMetadata'));
+});
+
+it('disables model and upload controls while a document picker is pending', () => {
+  const html = renderView({ picking: true });
+  const buttons = [...html.matchAll(/<button\b([^>]*)>/g)];
+  expect(buttons.length).toBeGreaterThan(2);
+  for (const button of buttons) expect(button[1]).toMatch(/disabled/);
 });
 
 it('validates consent metadata before an upload can be submitted', () => {
@@ -104,11 +111,35 @@ it('shows localized server eligibility and consent metadata without private docu
   expect(html).not.toContain('ciphertext');
 });
 
+it('hides prior consent records and statuses while the selected model loads', () => {
+  const html = renderView({ dataLoading: true });
+  expect(html).toContain(catalog.t('en', 'mobile.consent.loadingStatus'));
+  expect(html).not.toContain(catalog.t('en', 'mobile.consent.blocked'));
+  expect(html).not.toContain(catalog.t('en', 'mobile.consent.documentStored'));
+});
+
 it('renders the empty model scope in the selected locale', () => {
   const html = renderView({ models: [], selectedModelId: null, records: [], statuses: [] }, 'es');
   expect(html).toContain(catalog.t('es', 'mobile.consent.noModels'));
   expect(html).not.toContain('D James');
 });
+
+it('does not display a future-dated grant as current', () => {
+  const now = new Date('2026-09-23T12:00:00.000Z');
+  expect(consentRecordState({ ...record, grantedAt: '2026-09-23T12:00:01.000Z' }, now)).toBe('notYetValid');
+  expect(consentRecordState({ ...record, grantedAt: '2026-09-23T12:00:00.000Z' }, now)).toBe('current');
+  expect(consentRecordState({ ...record, grantedAt: '2026-09-23T11:59:59.000Z' }, now)).toBe('current');
+  expect(consentRecordState({ ...record, grantedAt: null }, now)).toBe('unavailable');
+  expect(consentRecordState({ ...record, grantedAt: 'invalid' }, now)).toBe('unavailable');
+});
+
+it.each(['en', 'es', 'ja', 'it', 'pt-BR', 'de'] as const)(
+  'renders an unavailable grant timestamp without claiming current in %s', (locale) => {
+    const html = renderView({ records: [{ ...record, grantedAt: null }] }, locale);
+    expect(html).toContain(catalog.t(locale, 'home.unavailable'));
+    expect(html).not.toContain(`>${catalog.t(locale, 'mobile.consent.current')}</`);
+  },
+);
 
 it('distinguishes revoked, expired, future, documentless and current consent records', () => {
   const now = new Date('2026-09-23T12:00:00.000Z');

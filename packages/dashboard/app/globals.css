@@ -173,7 +173,7 @@ a {
 }
 .nav-kicker {
   margin: 44px 12px 12px;
-  color: #78756d;
+  color: var(--muted);
 }
 .nav {
   display: flex;
@@ -255,7 +255,7 @@ a {
 }
 .system-card span:not(.status-dot),
 .user-card span:not(.user-avatar) {
-  color: #75726a;
+  color: var(--muted);
   font-size: 10px;
 }
 .status-dot {
@@ -458,7 +458,7 @@ h3 {
   font-weight: 650;
 }
 .stat-card > small {
-  color: #78756c;
+  color: var(--muted);
   font-size: 11px;
 }
 .stat-card.accent {
@@ -603,13 +603,17 @@ a.model-link {
   background: rgba(210, 138, 65, 0.1);
   border-color: rgba(231, 171, 111, 0.14);
 }
+.affiliate-billing-status {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .badge.bad {
   color: #f3a1a4;
   background: rgba(203, 82, 87, 0.11);
   border-color: rgba(238, 143, 147, 0.14);
 }
 .badge.mute {
-  color: #9c988f;
+  color: var(--muted);
   background: rgba(103, 189, 178, 0.06);
   border-color: var(--line);
 }
@@ -925,7 +929,7 @@ td {
   font-size: 12px;
 }
 th {
-  color: #848077;
+  color: var(--muted);
   font-size: 9px;
   font-weight: 750;
   letter-spacing: 0.1em;
@@ -964,7 +968,7 @@ tbody tr:hover {
   margin: 10px auto 0;
   padding: 20px 0 28px;
   border-top: 1px solid var(--line);
-  color: #706d65;
+  color: var(--muted);
   font-size: 10px;
 }
 .footer a {
@@ -1056,7 +1060,7 @@ tbody tr:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 23px;
-  color: #8b877d;
+  color: var(--muted);
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.06em;
@@ -1098,7 +1102,7 @@ tbody tr:hover {
 }
 .login-footnote {
   margin-top: 22px;
-  color: #6f6c64;
+  color: var(--muted);
   font-size: 10px;
   text-align: center;
 }

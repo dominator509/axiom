@@ -24,7 +24,7 @@ export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 export function resolveBaseUrl(): string {
   const configured = typeof process !== 'undefined' ? process.env.EXPO_PUBLIC_API_URL : undefined;
   if (configured && configured.trim().length > 0) {
-    return configured.replace(/\/+$/, '');
+    return configured.trim().replace(/\/+$/, '');
   }
   return DEFAULT_API_BASE_URL;
 }
@@ -33,37 +33,44 @@ export function resolveBaseUrl(): string {
 export class ApiError extends Error {
   readonly status: number;
   readonly body: unknown;
+  readonly priorAttemptUncertain: boolean;
 
-  constructor(message: string, status: number, body: unknown) {
+  constructor(message: string, status: number, body: unknown, priorAttemptUncertain = false) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.body = body;
+    this.priorAttemptUncertain = priorAttemptUncertain;
   }
 }
 
 let storedCookie: string | null = null;
+let cookieGeneration = 0;
 
 export function getStoredCookie(): string | null {
   return storedCookie;
 }
 
 export function setStoredCookie(cookie: string | null): void {
+  cookieGeneration += 1;
   storedCookie = cookie;
 }
 
 export function clearStoredCookie(): void {
+  cookieGeneration += 1;
   storedCookie = null;
 }
 
 /** Restore the cookie before the authenticated navigation is rendered. */
 export async function restoreStoredCookie(): Promise<void> {
-  storedCookie = await loadSessionCookie();
+  const generation = ++cookieGeneration;
+  const cookie = await loadSessionCookie();
+  if (cookieGeneration === generation) storedCookie = cookie;
 }
 
 /** Clear both the in-memory and persisted session material. */
 export async function clearPersistedCookie(): Promise<void> {
-  storedCookie = null;
+  clearStoredCookie();
   await removeSessionCookie();
 }
 
@@ -81,8 +88,9 @@ export async function captureSetCookie(headers: Headers): Promise<void> {
       .map((cookie) => cookie.split(';', 1)[0]?.trim() ?? '')
       .filter((cookie) => cookie.length > 0 && cookie.includes('='));
     if (cookiePairs.length > 0) {
-      storedCookie = cookiePairs.join('; ');
-      await saveSessionCookie(storedCookie);
+      const cookie = cookiePairs.join('; ');
+      setStoredCookie(cookie);
+      await saveSessionCookie(cookie);
     }
   }
 }
@@ -125,6 +133,8 @@ export interface ApiRequestOptions {
   retries?: number;
   /** Maximum time allowed for each network attempt. */
   timeoutMs?: number;
+  /** Validate a successful response before accepting its Set-Cookie header. */
+  validateBeforeCookieCapture?: (body: unknown) => void;
 }
 
 export function createIdempotencyKey(): string {
@@ -195,6 +205,7 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
 
   let res: Response | undefined;
   let lastError: unknown;
+  let priorAttemptUncertain = false;
   for (let attempt = 0; attempt <= retries; attempt += 1) {
     const attemptSignal = createAttemptSignal(options.signal, timeoutMs);
     try {
@@ -215,18 +226,20 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
         // Network-level failure (BFF down, DNS, CORS preflight) — not an ApiError.
         throw new Error(`network error: ${err instanceof Error ? err.message : String(err)}`);
       }
+      priorAttemptUncertain = true;
     } finally {
       attemptSignal.cleanup();
     }
   }
   if (!res) throw new Error(`network error: ${String(lastError)}`);
 
-  await captureSetCookie(res.headers);
+  if (!options.validateBeforeCookieCapture) await captureSetCookie(res.headers);
 
   const raw = await readBoundedResponseText(
     res,
     AXIOM_JSON_RESPONSE_MAX_BYTES,
     'mobile API response',
+    timeoutMs,
   );
   let body: unknown = null;
   if (raw.length > 0) {
@@ -238,7 +251,11 @@ export async function apiFetch<T>(path: string, options: ApiRequestOptions = {})
   }
 
   if (!res.ok) {
-    throw new ApiError(extractErrorMessage(body, res.status, raw), res.status, body);
+    throw new ApiError(extractErrorMessage(body, res.status, raw), res.status, body, priorAttemptUncertain);
+  }
+  if (options.validateBeforeCookieCapture) {
+    options.validateBeforeCookieCapture(body);
+    await captureSetCookie(res.headers);
   }
   return body as T;
 }

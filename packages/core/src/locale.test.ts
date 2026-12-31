@@ -51,6 +51,14 @@ describe('F-89 locale normalization', () => {
     expect(normalizeLocale('ja-JP')).toBe('ja');
   });
 
+  it('rejects inherited object property names and falls through to valid preferences', () => {
+    expect(normalizeLocale('constructor')).toBeUndefined();
+    expect(normalizeLocale('constructor-US')).toBeUndefined();
+    expect(resolveLocale({ userLocale: 'constructor', orgLocale: 'es' }))
+      .toEqual({ locale: 'es', source: 'org' });
+    expect(pickFromAcceptLanguage('constructor,ja;q=0.9')).toBe('ja');
+  });
+
   it('maps a bare pt to pt-BR and rejects unknown locales', () => {
     expect(normalizeLocale('pt')).toBe('pt-BR');
     expect(normalizeLocale('fr')).toBeUndefined();
@@ -94,6 +102,15 @@ describe('F-89 preference precedence', () => {
     expect(pickFromAcceptLanguage('es;q=1.000,ja;q=0.999')).toBe('es');
     expect(pickFromAcceptLanguage('es;q=oops')).toBeUndefined();
   });
+  it('rejects duplicate quality parameters instead of letting the last one override the first', () => {
+    for (const header of [
+      'es;q=0;q=1,ja;q=0.4',
+      'es;q=oops;q=1,ja;q=0.4',
+      'es;q=0.9;Q=0.8,ja;q=0.4',
+    ]) expect(pickFromAcceptLanguage(header), header).toBe('ja');
+    expect(resolveLocale({ acceptLanguage: 'es;q=0;q=1,ja;q=0.4' }))
+      .toEqual({ locale: 'ja', source: 'accept-language' });
+  });
   it('honors q-weights and header order on ties', () => {
     expect(pickFromAcceptLanguage('es;q=0.4,ja;q=0.9')).toBe('ja');
     expect(pickFromAcceptLanguage('it,de')).toBe('it');
@@ -104,6 +121,46 @@ describe('F-89 preference precedence', () => {
 });
 
 describe('F-89 catalog completeness', () => {
+  it('provides localized unconfirmed-sharing guidance in every launch locale', () => {
+    const expected = {
+      en: 'The change could not be confirmed. Reopen the dashboard before trying again.',
+      es: 'No se pudo confirmar el cambio. Vuelve a abrir el panel antes de intentarlo de nuevo.',
+      ja: '変更を確認できませんでした。もう一度試す前にダッシュボードを開き直してください。',
+      it: 'Impossibile confermare la modifica. Riapri la dashboard prima di riprovare.',
+      'pt-BR': 'Não foi possível confirmar a alteração. Abra o painel novamente antes de tentar outra vez.',
+      de: 'Die Änderung konnte nicht bestätigt werden. Öffne das Dashboard erneut, bevor du es noch einmal versuchst.',
+    } as const;
+    for (const locale of SUPPORTED_LOCALES) expect(CATALOGS[locale]['mobile.viralUpdateUnconfirmed']).toBe(expected[locale]);
+  });
+  it('provides localized unconfirmed-digest guidance in every launch locale', () => {
+    const expected = {
+      en: 'The digest request could not be confirmed. It may still be processing.',
+      es: 'No se pudo confirmar la solicitud del resumen. Es posible que siga procesándose.',
+      ja: 'ダイジェストのリクエストを確認できませんでした。処理が続いている可能性があります。',
+      it: 'Impossibile confermare la richiesta del riepilogo. Potrebbe essere ancora in elaborazione.',
+      'pt-BR': 'Não foi possível confirmar a solicitação do resumo. Ela ainda pode estar em processamento.',
+      de: 'Die Anfrage für die Zusammenfassung konnte nicht bestätigt werden. Sie wird möglicherweise noch verarbeitet.',
+    } as const;
+    for (const locale of SUPPORTED_LOCALES) expect(CATALOGS[locale]['mobile.digestRequestUnconfirmed']).toBe(expected[locale]);
+  });
+  it('provides localized accepted-digest refresh guidance in every launch locale', () => {
+    const expected = {
+      en: 'The digest request was accepted, but the dashboard could not be refreshed.',
+      es: 'Se aceptó la solicitud del resumen, pero no se pudo actualizar el panel.',
+      ja: 'ダイジェストのリクエストは受け付けられましたが、ダッシュボードを更新できませんでした。',
+      it: 'La richiesta del riepilogo è stata accettata, ma non è stato possibile aggiornare la dashboard.',
+      'pt-BR': 'A solicitação do resumo foi aceita, mas não foi possível atualizar o painel.',
+      de: 'Die Anfrage für die Zusammenfassung wurde angenommen, aber das Dashboard konnte nicht aktualisiert werden.',
+    } as const;
+    for (const locale of SUPPORTED_LOCALES) expect(CATALOGS[locale]['mobile.digestRefreshFailed']).toBe(expected[locale]);
+  });
+  it('preserves brand interpolation and distinct retry and review-bundle copy in every locale', () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      expect(CATALOGS[locale]['network.socialConnectionsDescription']).toContain('{productName}');
+      expect(CATALOGS[locale]['review.checkBundleRequest']).toBeTruthy();
+      expect(CATALOGS[locale]['review.checkBundleRequest']).not.toBe(CATALOGS[locale]['review.checkSameRequest']);
+    }
+  });
   it('every launch locale covers every typed key', () => {
     const { catalog } = catalogWith();
     for (const locale of SUPPORTED_LOCALES) {
@@ -179,6 +236,16 @@ describe('F-89 fallback and diagnostics', () => {
     delete copy.es['nav.calendar'];
     expect(catalog.t('es', 'nav.calendar')).toBe('Calendar');
     expect(events).toContainEqual({ type: 'missing_translation', key: 'nav.calendar', locale: 'es' });
+  });
+
+  it('treats inherited property names as missing translation keys', () => {
+    const events: DiagnosticEvent[] = [];
+    const { catalog, copy } = catalogWith((event) => events.push(event));
+    Object.setPrototypeOf(copy.es, { 'inherited.key': 'not a translation' });
+    for (const key of ['constructor', 'toString', 'inherited.key']) {
+      expect(catalog.t('es', key)).toBe('');
+      expect(events).toContainEqual({ type: 'missing_key', key, locale: 'es' });
+    }
   });
 
   it('emits missing_key for a key present in no catalog', () => {

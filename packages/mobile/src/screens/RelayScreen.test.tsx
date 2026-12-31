@@ -1,13 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CATALOGS, LocaleCatalog } from '@axiom/core';
-import { getDigests, type CrashReport, type DigestCard } from '../api/endpoints';
+import { getCrashReports, getDigests, type CrashReport, type DigestCard } from '../api/endpoints';
 
 // Only the data layer is stubbed; the Relay surface under test is the real
 // mounted component.
 vi.mock('../api/endpoints', () => ({
   getDigests: vi.fn(async () => ({ data: [] })),
-  getCrashReports: async () => ({ data: [] }),
+  getCrashReports: vi.fn(async () => ({ data: [] })),
   getUiLocale: async () => { throw new Error('locale endpoint unavailable'); },
   getOrgSettings: async () => null,
   patchViralSharing: async () => ({}),
@@ -73,9 +73,25 @@ it('loads Relay data without depending on the locale endpoint', async () => {
   await expect(loadRelayData()).resolves.toEqual({ digests: [], crashReports: [] });
 });
 
-it('propagates a real Relay data failure', async () => {
-  vi.mocked(getDigests).mockRejectedValueOnce(new Error('digest unavailable'));
-  await expect(loadRelayData()).rejects.toThrow('digest unavailable');
+it.each(['digests', 'crashes'])('does not expose %s loader details', async (source) => {
+  const loader = source === 'digests' ? getDigests : getCrashReports;
+  vi.mocked(loader).mockRejectedValueOnce(new Error('synthetic internal detail'));
+  await expect(loadRelayData()).rejects.toThrow('mobile.relayLoadFailed');
+});
+
+it.each([
+  ['en', 'Relay information could not be loaded.'],
+  ['es', 'No se pudo cargar la información de Relay.'],
+  ['ja', 'リレーの情報を読み込めませんでした。'],
+  ['it', 'Impossibile caricare le informazioni di Relay.'],
+  ['pt-BR', 'Não foi possível carregar as informações do Relay.'],
+  ['de', 'Relay-Informationen konnten nicht geladen werden.'],
+] as const)('announces localized Relay load failure in %s', (locale, message) => {
+  const html = render({ locale, error: 'mobile.relayLoadFailed' });
+  expect(html).toContain(message);
+  expect(html).toContain('role="alert"');
+  expect(html).not.toContain('mobile.relayLoadFailed');
+  expect(html).not.toContain(catalog.t(locale, 'mobile.noIncidents'));
 });
 
 it('uses the session language immediately when Relay mounts', () => {
@@ -131,6 +147,19 @@ it('formats Japanese dates with the selected locale', () => {
   );
   expect(html).toContain(expectedDate);
 });
+
+it.each(['en', 'es', 'ja', 'it', 'pt-BR', 'de'] as const)(
+  'renders unavailable dates without crashing Relay in %s', (locale) => {
+    const html = render({
+      locale,
+      crashReports: [report({ lastSeen: 'not-a-timestamp' })],
+      digests: [digest({ createdAt: 'not-a-timestamp' })],
+    });
+    expect(html.split(catalog.t(locale, 'relay.card.dateUnavailable'))).toHaveLength(3);
+    expect(html).toContain(catalog.t(locale, 'mobile.incidents'));
+    expect(html).toContain(catalog.t(locale, 'mobile.digestCards'));
+  },
+);
 
 it('keeps digest delivery states truthful from the API field', () => {
   const html = render({

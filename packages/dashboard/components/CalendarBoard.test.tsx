@@ -39,6 +39,21 @@ describe('calendar visual board', () => {
     ]);
   });
 
+  it('exposes the horizontally scrollable calendar as a keyboard-focusable named region', () => {
+    const html = renderToStaticMarkup(<CalendarBoard year={2030} month={2} view="month" canEdit={false} posts={[]} />);
+    expect(html).toContain('role="region"');
+    expect(html).toContain('aria-label="Visual month view"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain('minmax(108px, 1fr)');
+  });
+
+  it('does not dim the dates in a selected week when it differs from the reference month', () => {
+    const weekly = <CalendarBoard year={2030} month={6} view="week" weekStart="9999-12-20" canEdit={false} posts={[]} />;
+    const month = <CalendarBoard year={2030} month={6} view="month" canEdit={false} posts={[]} />;
+    expect(renderToStaticMarkup(weekly).match(/background:var\(--panel2\)/g) ?? []).toHaveLength(7);
+    expect(renderToStaticMarkup(month)).toContain('background:transparent;opacity:0.65');
+  });
+
   it('renders guarded drag affordances only for editable pending targets', () => {
     const html = renderToStaticMarkup(<CalendarBoard
       year={2030}

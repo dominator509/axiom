@@ -130,6 +130,37 @@ it('renders localized labels and locale-aware metrics', async () => {
   expect(html).not.toContain('2026-09-15');
   expect(html).toContain('últimos 30 días');
 });
+it.each(['2026-02-30', 'not-a-day', '2028-02-29T00:00:00Z'])('keeps summary visible but withholds an unverified daily trend date: %s', async (unverifiedDay) => {
+  mocks.analytics.mockResolvedValue({ data: {
+    windowDays: 30, totals: { views: 42, likes: 2, shares: 0, comments: 1 }, perPlatform: [],
+    daily: [{ day: '2028-02-29', views: 1, likes: 1 }, { day: unverifiedDay, views: 987654, likes: 20 }],
+  } });
+  mocks.viral.mockResolvedValue({ data: { totalExemplars: 0 } });
+  mocks.playbookGuidelines.mockResolvedValue({ data: [] });
+  const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ id: 'assigned' }) }));
+  expect(html).toContain('Daily trend dates could not be verified.');
+  expect(html).toContain('role="alert"');
+  expect(html).toContain('>42<');
+  expect(html).toContain('Published post performance');
+  expect(html).not.toContain('987,654');
+  expect(html).not.toContain('<table>');
+});
+
+it('renders a verified leap day without implying sparse observations are consecutive', async () => {
+  mocks.analytics.mockResolvedValue({ data: {
+    windowDays: 30, totals: { views: 42, likes: 2, shares: 0, comments: 1 }, perPlatform: [],
+    daily: [{ day: '2028-02-25', views: 2, likes: 1 }, { day: '2028-02-29', views: 4, likes: 1 }],
+  } });
+  mocks.viral.mockResolvedValue({ data: { totalExemplars: 0 } });
+  mocks.playbookGuidelines.mockResolvedValue({ data: [] });
+  const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ id: 'assigned' }) }));
+  expect(html).toContain(new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date('2028-02-29T00:00:00.000Z')));
+  expect(html).toContain('<h3>Daily trend</h3>');
+  expect(html).not.toContain('last 2 days');
+  expect(html).toContain('<table>');
+  expect(html).not.toContain('Daily trend dates could not be verified.');
+});
+
 it('formats remaining analytics counts and scores in the selected locale', async () => {
   mocks.uiLocale.mockResolvedValue({ data: { locale: 'es' } });
   mocks.analytics.mockResolvedValue({
