@@ -176,6 +176,25 @@ describe('mobile F-91 Patreon endpoints', () => {
     expect(record).not.toHaveProperty('providerMemberId');
   });
 
+  it.each(['x'.repeat(513), 123, '', ' cursor '])('rejects invalid status cursor case %#', cursor => {
+    const status = { connection, counts: {}, sync: [{ resource: 'members', nextCursor: cursor }] };
+    expect(() => parseMobilePatreonStatus(status)).toThrow('response shape: Patreon cursor');
+  });
+
+  it.each(['x'.repeat(513), 123, '', ' cursor '])('rejects invalid sync cursor case %#', async cursor => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: { resource: 'members', count: 0, nextCursor: cursor } }), { status: 200 }));
+    await expect(syncPatreon('connection-1', 'members', null, 'synthetic-key')).rejects.toThrow('response shape: Patreon cursor');
+  });
+
+  it('preserves a maximum-length cursor exactly and accepts a null cursor', async () => {
+    const cursor = 'x'.repeat(512);
+    expect(parseMobilePatreonStatus({ connection, sync: [{ resource: 'members', nextCursor: cursor }] }).sync[0]?.nextCursor).toBe(cursor);
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: { resource: 'members', count: 0, nextCursor: cursor } }), { status: 200 }));
+    await expect(syncPatreon('connection-1', 'members', null, 'synthetic-key')).resolves.toMatchObject({ nextCursor: cursor });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: { resource: 'members', count: 0, nextCursor: null } }), { status: 200 }));
+    await expect(syncPatreon('connection-1', 'members', null, 'synthetic-key')).resolves.toMatchObject({ nextCursor: null });
+  });
+
   it('loads the redacted Patreon status contract for a selected connection', async () => {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ data: { connection, counts: { campaigns: 1, members: 2, posts: 3 }, sync: [], lastWebhook: null, deniedActions: ['publish'] } }), { status: 200 }));
     await expect(getPatreonStatus('connection-1')).resolves.toMatchObject({ counts: { campaigns: 1, members: 2, posts: 3 }, hasWebhook: false });

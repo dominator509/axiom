@@ -216,6 +216,14 @@ export function parseMobileSocialConnection(value: unknown): MobileSocialConnect
   };
 }
 
+function parsePatreonCursor(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string' || value.length === 0 || value.length > 512 || value.trim() !== value) {
+    throw new Error('response shape: Patreon cursor is invalid');
+  }
+  return value;
+}
+
 export function parseMobilePatreonStatus(value: unknown): MobilePatreonStatus {
   if (!isRecord(value)) throw new Error('response shape: Patreon status must be an object');
   const connection = parseMobileSocialConnection(value['connection']);
@@ -227,7 +235,7 @@ export function parseMobilePatreonStatus(value: unknown): MobilePatreonStatus {
       const resource = parsePatreonResource(item['resource']);
       return {
         resource,
-        nextCursor: typeof item['nextCursor'] === 'string' ? item['nextCursor'].slice(0, 512) : null,
+        nextCursor: parsePatreonCursor(item['nextCursor']),
         lastSyncedAt: optionalDate(item, 'lastSyncedAt'),
         hasError: typeof item['lastError'] === 'string' && item['lastError'].length > 0,
       };
@@ -349,7 +357,7 @@ export function parseMobilePatreonSyncResult(value: unknown): MobilePatreonSyncR
   return {
     resource: parsePatreonResource(value['resource']),
     count,
-    nextCursor: typeof value['nextCursor'] === 'string' ? value['nextCursor'].slice(0, 512) : null,
+    nextCursor: parsePatreonCursor(value['nextCursor']),
     replay: value['replay'] === true,
   };
 }
