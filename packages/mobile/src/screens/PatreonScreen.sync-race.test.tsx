@@ -30,6 +30,14 @@ function fixture() {
     resolveSync: () => resolveSync({ replay: false, count: 1 }), rejectSync: () => rejectSync(new Error('synthetic error')), loadCommunity, communityLoadGeneration };
 }
 
+it('does not claim an uncertain sync failed', async () => {
+  const app = fixture();
+  const request = app.run('members');
+  app.rejectSync();
+  await request;
+  expect(app.state().error).toBe('status.error');
+});
+
 it('does not reload the previous model or announce its sync after selection changes', async () => {
   const app = fixture();
   const request = app.run('members');

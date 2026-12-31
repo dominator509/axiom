@@ -342,9 +342,13 @@ export function parseMobileConsentStatus(value: unknown): MobileConsentStatus {
 
 export function parseMobilePatreonSyncResult(value: unknown): MobilePatreonSyncResult {
   if (!isRecord(value)) throw new Error('response shape: Patreon sync result must be an object');
+  const count = value['count'];
+  if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
+    throw new Error('response shape: Patreon sync count must be a nonnegative integer');
+  }
   return {
     resource: parsePatreonResource(value['resource']),
-    count: boundedCount(value['count']),
+    count,
     nextCursor: typeof value['nextCursor'] === 'string' ? value['nextCursor'].slice(0, 512) : null,
     replay: value['replay'] === true,
   };
@@ -670,7 +674,9 @@ export async function syncPatreon(
     idempotencyKey,
   });
   if (!isRecord(body)) throw new Error('response shape: Patreon sync envelope must be an object');
-  return parseMobilePatreonSyncResult(body['data']);
+  const result = parseMobilePatreonSyncResult(body['data']);
+  if (result.resource !== resource) throw new Error('response shape: Patreon sync resource does not match request');
+  return result;
 }
 
 /** Browser OAuth handoff; no Patreon secret or token enters the mobile app. */
