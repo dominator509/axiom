@@ -231,6 +231,19 @@ describe('mobile F-87 consent endpoints', () => {
     expect(JSON.stringify(parsed)).not.toContain('private-');
   });
 
+  it.each([
+    { validFrom: '2026-02-30' },
+    { validTo: '2026-13-01' },
+    { validTo: '2025-02-29' },
+  ])('rejects an impossible consent calendar date: %j', dates => {
+    expect(() => parseMobileConsentRecord({ ...record, ...dates })).toThrow('response shape: consent');
+  });
+
+  it('accepts a real leap day in consent dates', () => {
+    expect(parseMobileConsentRecord({ ...record, validFrom: '2024-02-29', validTo: '2024-02-29' }))
+      .toMatchObject({ validFrom: '2024-02-29', validTo: '2024-02-29' });
+  });
+
   it('rejects an unparseable expiry rather than treating consent as current', () => {
     for (const expiresAt of ['', 'not-a-timestamp']) {
       expect(() => parseMobileConsentRecord({ ...record, expiresAt })).toThrow('consent expiresAt');
